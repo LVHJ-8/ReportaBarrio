@@ -1,0 +1,4 @@
+# Propietarios por defecto para revisiones automáticas de Pull Requests.
+# Ajusta el usuario de GitHub si tu handle difiere de @LVHJ-8.
+* @LVHJ-8
+/.github/ @LVHJ-8
