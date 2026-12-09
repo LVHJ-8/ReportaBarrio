@@ -1,0 +1,124 @@
+import { z } from "zod";
+
+export const REPORT_STATUSES = [
+  "Recibido",
+  "En revisión",
+  "Asignado",
+  "En proceso",
+  "Resuelto",
+] as const;
+
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+export const REPORT_PRIORITIES = ["Urgente", "Normal", "Baja"] as const;
+export type ReportPriority = (typeof REPORT_PRIORITIES)[number];
+
+export const REPORT_TYPES = [
+  "Bache",
+  "Luminaria",
+  "Desagüe",
+  "Vereda",
+  "Semáforo",
+  "Otro",
+] as const;
+export type ReportType = (typeof REPORT_TYPES)[number];
+
+export const USER_ROLES = ["citizen", "crew", "admin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const ALLOWED_STATUS_TRANSITIONS: Record<ReportStatus, readonly ReportStatus[]> = {
+  Recibido: ["En revisión", "Asignado"],
+  "En revisión": ["Asignado", "Resuelto"],
+  Asignado: ["En proceso", "En revisión"],
+  "En proceso": ["Resuelto", "Asignado"],
+  Resuelto: [],
+};
+
+/** Checks whether moving a report from `from` to `to` follows the civic workflow. */
+export function canTransitionStatus(from: ReportStatus, to: ReportStatus): boolean {
+  if (from === to) return true;
+  return ALLOWED_STATUS_TRANSITIONS[from].includes(to);
+}
+
+export const GeoLocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  geohash: z.string().min(4).max(12).optional(),
+  address: z.string().trim().min(3, "La dirección es obligatoria"),
+  zone: z.string().trim().min(2).default("Lince"),
+});
+
+export type GeoLocation = z.infer<typeof GeoLocationSchema>;
+
+export const CreateReportInputSchema = z.object({
+  type: z.enum(REPORT_TYPES),
+  title: z.string().trim().min(3, "El título debe tener al menos 3 caracteres").max(120),
+  description: z.string().trim().min(5, "Describe brevemente la incidencia").max(1000),
+  location: GeoLocationSchema,
+  priority: z.enum(REPORT_PRIORITIES).default("Normal"),
+  beforeImageUrl: z.string().url().optional(),
+});
+
+export type CreateReportInput = z.infer<typeof CreateReportInputSchema>;
+
+export const CloseWorkInputSchema = z.object({
+  reportId: z.string().min(1),
+  afterImageUrl: z.string().url("La foto posterior es obligatoria"),
+  materials: z.array(z.string().trim().min(1)).default([]),
+  resolutionNotes: z.string().trim().min(5, "Agrega una nota de cierre").max(1000),
+});
+
+export type CloseWorkInput = z.infer<typeof CloseWorkInputSchema>;
+
+export interface ReportRecord {
+  id: string;
+  code: string;
+  title: string;
+  type: ReportType;
+  description: string;
+  location: GeoLocation;
+  reporterId: string;
+  reporterName: string;
+  priority: ReportPriority;
+  status: ReportStatus;
+  crewId: string | null;
+  crewName: string;
+  beforeImageUrl: string;
+  afterImageUrl?: string;
+  materials?: string[];
+  resolutionNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReportStats {
+  total: number;
+  byStatus: Record<ReportStatus, number>;
+  urgentOpen: number;
+}
+
+/** Aggregates report counts by status and open urgent items for dashboards. */
+export function computeReportStats(reports: readonly Pick<ReportRecord, "status" | "priority">[]): ReportStats {
+  const byStatus: Record<ReportStatus, number> = {
+    Recibido: 0,
+    "En revisión": 0,
+    Asignado: 0,
+    "En proceso": 0,
+    Resuelto: 0,
+  };
+
+  let urgentOpen = 0;
+
+  for (const report of reports) {
+    byStatus[report.status] += 1;
+    if (report.priority === "Urgente" && report.status !== "Resuelto") {
+      urgentOpen += 1;
+    }
+  }
+
+  return {
+    total: reports.length,
+    byStatus,
+    urgentOpen,
+  };
+}

@@ -1,11 +1,6 @@
-export type ReportStatus =
-  | "Recibido"
-  | "En revisión"
-  | "Asignado"
-  | "En proceso"
-  | "Resuelto";
+import type { ReportPriority, ReportStatus } from "@/domain/report";
 
-export type ReportPriority = "Urgente" | "Normal" | "Baja";
+export type { ReportPriority, ReportStatus };
 
 export interface ReportItem {
   id: string;

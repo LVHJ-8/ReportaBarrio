@@ -1,0 +1,81 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return isSignedIn() && request.auth.token.role != null
+        ? request.auth.token.role
+        : 'citizen';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && role() == 'admin';
+    }
+
+    function isCrew() {
+      return isSignedIn() && (role() == 'crew' || role() == 'admin');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function validInitialReport() {
+      let data = request.resource.data;
+      return data.reporterId == request.auth.uid
+        && data.status == 'Recibido'
+        && data.title is string
+        && data.title.size() >= 3
+        && data.location is map
+        && data.location.address is string
+        && data.location.address.size() >= 3;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.role == 'citizen';
+      allow update: if (isOwner(uid)
+          && request.resource.data.role == resource.data.role)
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /crews/{crewId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || isCrew();
+    }
+
+    match /reports/{reportId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && validInitialReport();
+      allow update: if isAdmin()
+        || (isCrew()
+          && request.resource.data.reporterId == resource.data.reporterId);
+      allow delete: if isAdmin();
+
+      match /timeline/{eventId} {
+        allow read: if isSignedIn();
+        allow create: if isCrew();
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /notifications/{uid}/items/{notifId} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if isAdmin();
+    }
+
+    match /metrics/{metricId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
