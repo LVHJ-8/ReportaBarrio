@@ -101,6 +101,9 @@ function CrewAssignmentDetailBody({ id }: { id: string }) {
         reportId: report.id,
         currentStatus: report.status,
         actorName,
+        reporterId: report.reporterId,
+        reportCode: report.code,
+        reportTitle: report.title,
       });
       router.push(`/cuadrilla/cerrar-trabajo?id=${report.id}`);
     } catch (error) {
@@ -127,6 +130,9 @@ function CrewAssignmentDetailBody({ id }: { id: string }) {
         nextStatus: "En revisión",
         actorName,
         note: "Cuadrilla reportó que no se pudo atender en campo.",
+        reporterId: report.reporterId,
+        reportCode: report.code,
+        reportTitle: report.title,
       });
       router.push("/cuadrilla/asignaciones");
     } catch (error) {

@@ -98,6 +98,9 @@ function AdminReportDetailBody({ id }: { id: string }) {
         priority,
         notes,
         actorName: profile?.name ?? user?.displayName ?? "Administrador",
+        reporterId: report.reporterId,
+        reportCode: report.code,
+        reportTitle: report.title,
       });
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 2500);
