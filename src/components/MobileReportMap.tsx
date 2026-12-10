@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { MobileBottomNav, type NavTabItem } from "@/components/MobileBottomNav";
 import { StatusChip } from "@/components/StatusChip";
-import { ADMIN_REPORTS, type ReportItem, type ReportStatus } from "@/lib/mockData";
+import type { ReportRecord, ReportStatus, ReportType } from "@/domain/report";
+import { ADMIN_REPORTS, mapMockItemToReportRecord } from "@/lib/mockData";
 
 const PIN_POSITIONS = [
   "top-96 right-24",
@@ -17,7 +18,7 @@ const PIN_POSITIONS = [
   "top-80 right-12",
 ];
 
-const TYPE_ICON: Record<ReportItem["type"], string> = {
+const TYPE_ICON: Record<ReportType, string> = {
   Bache: "warning",
   Luminaria: "lightbulb",
   Desagüe: "water_drop",
@@ -41,19 +42,21 @@ const CATEGORIES = [
   { label: "Desagües", types: ["Desagüe"] },
 ] as const;
 
+const DEFAULT_RECORDS: ReportRecord[] = ADMIN_REPORTS.map(mapMockItemToReportRecord);
+
 export function MobileReportMap({
   navItems,
   navAriaLabel = "Navegación principal",
   detailBasePath,
-  reports = ADMIN_REPORTS,
+  reports = DEFAULT_RECORDS,
 }: {
   navItems: NavTabItem[];
   navAriaLabel?: string;
   detailBasePath: string;
-  reports?: ReportItem[];
+  reports?: ReportRecord[];
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("Todos");
-  const [selectedId, setSelectedId] = useState<string>(reports[0]?.slug ?? "rb-1042");
+  const [selectedId, setSelectedId] = useState<string>(reports[0]?.id ?? "");
   const [searchQuery, setSearchQuery] = useState("");
 
   const visibleReports = useMemo(() => {
@@ -66,13 +69,13 @@ export function MobileReportMap({
       const matchSearch =
         !q ||
         item.title.toLowerCase().includes(q) ||
-        item.address.toLowerCase().includes(q);
+        item.location.address.toLowerCase().includes(q);
       return matchCategory && matchSearch;
     });
   }, [reports, searchQuery, selectedCategory]);
 
   const selectedReport =
-    visibleReports.find((r) => r.slug === selectedId) ??
+    visibleReports.find((r) => r.id === selectedId) ??
     visibleReports[0] ??
     reports[0];
 
@@ -111,7 +114,7 @@ export function MobileReportMap({
         </svg>
 
         {visibleReports.map((pin, idx) => {
-          const isSelected = selectedReport?.slug === pin.slug;
+          const isSelected = selectedReport?.id === pin.id;
           const posClass = PIN_POSITIONS[idx % PIN_POSITIONS.length];
           const pinStyle = STATUS_PIN_STYLE[pin.status];
           const icon = pin.status === "Resuelto" ? "check" : TYPE_ICON[pin.type];
@@ -121,7 +124,7 @@ export function MobileReportMap({
               key={pin.id}
               type="button"
               aria-label={`${pin.title} (${pin.status})`}
-              onClick={() => setSelectedId(pin.slug)}
+              onClick={() => setSelectedId(pin.id)}
               className={`absolute ${posClass} ${pinStyle} rounded-full border-2 border-surface flex items-center justify-center transition-transform duration-state-change ${
                 isSelected
                   ? "w-11 h-11 shadow-lg ring-4 ring-primary/30 scale-110 z-10"
@@ -188,7 +191,7 @@ export function MobileReportMap({
               <button
                 type="button"
                 aria-label="Mi ubicación"
-                onClick={() => setSelectedId(reports[0]?.slug ?? "rb-1042")}
+                onClick={() => setSelectedId(reports[0]?.id ?? "")}
                 className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface text-on-surface border border-border shadow-md hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
               >
                 <span className="material-symbols-outlined text-2xl" aria-hidden="true">
@@ -199,16 +202,24 @@ export function MobileReportMap({
 
             <article className="bg-surface border border-border rounded-md p-lg shadow-lg flex flex-col gap-md">
               <div className="flex items-start gap-md">
-                <img
-                  src={selectedReport.image}
-                  alt={selectedReport.title}
-                  className="w-20 h-20 rounded-md object-cover shrink-0 border border-border"
-                />
+                {selectedReport.beforeImageUrl ? (
+                  <img
+                    src={selectedReport.beforeImageUrl}
+                    alt={selectedReport.title}
+                    className="w-20 h-20 rounded-md object-cover shrink-0 border border-border"
+                  />
+                ) : (
+                  <div className="w-20 h-20 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0 border border-border">
+                    <span className="material-symbols-outlined text-2xl" aria-hidden="true">
+                      photo_camera
+                    </span>
+                  </div>
+                )}
                 <div className="flex-1 min-w-0 flex flex-col gap-xs">
                   <div className="flex items-center justify-between gap-sm">
                     <StatusChip status={selectedReport.status} />
-                    <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                      {selectedReport.distance}
+                    <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                      {selectedReport.code}
                     </span>
                   </div>
 
@@ -219,7 +230,7 @@ export function MobileReportMap({
               </div>
 
               <Link
-                href={`${detailBasePath}/${selectedReport.slug}`}
+                href={`${detailBasePath}/${selectedReport.id}`}
                 className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-md shadow-sm hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity duration-state-change"
               >
                 <span className="font-label text-label-lg">Ver detalle</span>

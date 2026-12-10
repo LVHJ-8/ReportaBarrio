@@ -2,40 +2,167 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { PriorityChip } from "@/components/StatusChip";
-import type { ReportItem } from "@/lib/mockData";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
+import { RequireAuth } from "@/components/RequireAuth";
+import { PriorityChip, StatusChip } from "@/components/StatusChip";
+import type { ReportRecord } from "@/domain/report";
+import {
+  startCrewWork,
+  subscribeReportById,
+  transitionReportStatus,
+} from "@/lib/firebase/reportsRepository";
+import { findReportByIdOrSlug, mapMockItemToReportRecord } from "@/lib/mockData";
 
-export function CrewAssignmentDetailClient({ report }: { report: ReportItem }) {
+function CrewAssignmentDetailBody({ id }: { id: string }) {
   const router = useRouter();
+  const { profile, user } = useAuth();
+  const staticFallback = findReportByIdOrSlug(id);
+  const [report, setReport] = useState<ReportRecord | null>(
+    staticFallback ? mapMockItemToReportRecord(staticFallback) : null
+  );
+  const [loading, setLoading] = useState(!staticFallback);
+  const [acting, setActing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [slideIndex, setSlideIndex] = useState(1);
-  const photos = report.gallery.length > 0 ? report.gallery : [report.image];
+
+  useEffect(() => {
+    if (staticFallback) return;
+
+    const unsubscribe = subscribeReportById(
+      decodeURIComponent(id),
+      (record) => {
+        setReport(record);
+        setLoading(false);
+      },
+      (err) => {
+        setErrorMessage(err.message || "Error al cargar la asignación.");
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [id, staticFallback]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full bg-background flex flex-col items-center justify-center px-lg max-w-md mx-auto gap-md">
+        <div className="w-10 h-10 rounded-full border-4 border-primary-container border-t-primary animate-spin" />
+        <p className="font-body text-body-md text-on-surface-variant">Cargando asignación…</p>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div className="min-h-screen w-full bg-background flex flex-col items-center justify-center px-lg max-w-md mx-auto gap-lg text-center">
+        <h1 className="font-headline text-headline-md text-on-surface">
+          Asignación no encontrada
+        </h1>
+        <p className="font-body text-body-md text-on-surface-variant">
+          {errorMessage ?? `No existe una asignación con el folio «${id}».`}
+        </p>
+        <Link
+          href="/cuadrilla/asignaciones"
+          className="inline-flex items-center justify-center bg-primary text-on-primary rounded-xl px-xl py-md font-label text-label-md"
+        >
+          Volver a asignaciones
+        </Link>
+      </div>
+    );
+  }
+
+  const photos = [report.beforeImageUrl, report.afterImageUrl].filter(
+    (src): src is string => Boolean(src)
+  );
+  const actorName = profile?.name ?? user?.displayName ?? report.crewName;
 
   function handleScroll() {
     const el = trackRef.current;
-    if (!el || !el.clientWidth) return;
+    if (!el || !el.clientWidth || photos.length === 0) return;
     const idx = Math.round(el.scrollLeft / el.clientWidth) + 1;
     setSlideIndex(Math.min(Math.max(idx, 1), photos.length));
+  }
+
+  async function handleStartOrCloseWork() {
+    if (!report) return;
+    setErrorMessage(null);
+
+    if (staticFallback) {
+      router.push(`/cuadrilla/cerrar-trabajo?id=${report.id}`);
+      return;
+    }
+
+    setActing(true);
+    try {
+      await startCrewWork({
+        reportId: report.id,
+        currentStatus: report.status,
+        actorName,
+      });
+      router.push(`/cuadrilla/cerrar-trabajo?id=${report.id}`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "No se pudo actualizar el estado."
+      );
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function handleReturnToReview() {
+    if (!report) return;
+    if (staticFallback) {
+      router.push("/cuadrilla/asignaciones");
+      return;
+    }
+    setActing(true);
+    setErrorMessage(null);
+    try {
+      await transitionReportStatus({
+        reportId: report.id,
+        currentStatus: report.status,
+        nextStatus: "En revisión",
+        actorName,
+        note: "Cuadrilla reportó que no se pudo atender en campo.",
+      });
+      router.push("/cuadrilla/asignaciones");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "No se pudo devolver el reporte a revisión."
+      );
+    } finally {
+      setActing(false);
+    }
   }
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">
       <header className="relative w-full h-60 bg-surface-subtle overflow-hidden">
-        <div
-          ref={trackRef}
-          onScroll={handleScroll}
-          className="w-full h-full flex overflow-x-auto snap-x snap-mandatory scroll-smooth"
-        >
-          {photos.map((src, index) => (
-            <img
-              key={`${src}-${index}`}
-              src={src}
-              alt={`${report.title} - foto ${index + 1}`}
-              className="w-full h-full object-cover shrink-0 snap-center"
-            />
-          ))}
-        </div>
+        {photos.length > 0 ? (
+          <div
+            ref={trackRef}
+            onScroll={handleScroll}
+            className="w-full h-full flex overflow-x-auto snap-x snap-mandatory scroll-smooth"
+          >
+            {photos.map((src, index) => (
+              <img
+                key={`${index}-${src.slice(0, 24)}`}
+                src={src}
+                alt={`${report.title} - foto ${index + 1}`}
+                className="w-full h-full object-cover shrink-0 snap-center"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center gap-xs text-on-surface-variant">
+            <span className="material-symbols-outlined text-4xl" aria-hidden="true">
+              photo_camera
+            </span>
+            <span className="font-label text-label-md">Sin fotografía adjunta</span>
+          </div>
+        )}
 
         <div className="absolute top-lg left-lg">
           <Link
@@ -49,19 +176,31 @@ export function CrewAssignmentDetailClient({ report }: { report: ReportItem }) {
           </Link>
         </div>
 
-        <div className="absolute bottom-md right-lg bg-surface/90 border border-border rounded-full px-md py-xs shadow-sm">
-          <span className="font-label text-label-sm text-on-surface tabular-nums">
-            {slideIndex} / {photos.length}
-          </span>
-        </div>
+        {photos.length > 0 && (
+          <div className="absolute bottom-md right-lg bg-surface/90 border border-border rounded-full px-md py-xs shadow-sm">
+            <span className="font-label text-label-sm text-on-surface tabular-nums">
+              {slideIndex} / {photos.length}
+            </span>
+          </div>
+        )}
       </header>
 
       <main className="flex-1 px-lg py-xl flex flex-col gap-xl">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+          >
+            {errorMessage}
+          </div>
+        )}
+
         <section className="flex flex-col gap-md">
-          <div className="flex items-center justify-between gap-sm">
+          <div className="flex items-center flex-wrap gap-sm">
+            <StatusChip status={report.status} />
             <PriorityChip priority={report.priority} withDot />
-            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-              {report.id}
+            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums ml-auto">
+              {report.code}
             </span>
           </div>
 
@@ -86,7 +225,7 @@ export function CrewAssignmentDetailClient({ report }: { report: ReportItem }) {
               Notas del administrador
             </h2>
             <p className="font-body text-body-lg text-on-primary-container text-pretty">
-              {report.notes}
+              {report.notes || "Sin observaciones adicionales."}
             </p>
           </div>
         </section>
@@ -125,10 +264,10 @@ export function CrewAssignmentDetailClient({ report }: { report: ReportItem }) {
           <div className="p-lg flex items-center justify-between gap-md">
             <div className="flex flex-col">
               <span className="font-title text-title-md text-on-surface">
-                {report.address}, {report.zone}
+                {report.location.address}, {report.location.zone}
               </span>
-              <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                {report.distance} · ruta estimada
+              <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                {report.location.lat.toFixed(4)}, {report.location.lng.toFixed(4)}
               </span>
             </div>
 
@@ -145,25 +284,44 @@ export function CrewAssignmentDetailClient({ report }: { report: ReportItem }) {
         </section>
       </main>
 
-      <footer className="bg-surface border-t border-border px-lg py-lg flex flex-col gap-md">
-        <button
-          type="button"
-          onClick={() => router.push(`/cuadrilla/cerrar-trabajo?id=${report.slug}`)}
-          className="w-full inline-flex items-center justify-center gap-sm bg-accent text-on-accent rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-transform duration-state-change"
-        >
-          <span className="material-symbols-outlined text-xl" aria-hidden="true">
-            play_arrow
-          </span>
-          <span className="font-label text-label-lg">Iniciar trabajo</span>
-        </button>
+      {report.status !== "Resuelto" && (
+        <footer className="bg-surface border-t border-border px-lg py-lg flex flex-col gap-md">
+          <button
+            type="button"
+            disabled={acting}
+            onClick={handleStartOrCloseWork}
+            className="w-full inline-flex items-center justify-center gap-sm bg-accent text-on-accent rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-transform duration-state-change"
+          >
+            <span className="material-symbols-outlined text-xl" aria-hidden="true">
+              {report.status === "En proceso" ? "task_alt" : "play_arrow"}
+            </span>
+            <span className="font-label text-label-lg">
+              {acting
+                ? "Actualizando…"
+                : report.status === "En proceso"
+                  ? "Cerrar trabajo con evidencia"
+                  : "Iniciar trabajo"}
+            </span>
+          </button>
 
-        <Link
-          href="/cuadrilla/asignaciones"
-          className="w-full inline-flex items-center justify-center gap-xs bg-surface text-on-surface-variant border border-border rounded-xl px-lg py-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
-        >
-          <span className="font-label text-label-md">No se pudo atender</span>
-        </Link>
-      </footer>
+          <button
+            type="button"
+            disabled={acting}
+            onClick={handleReturnToReview}
+            className="w-full inline-flex items-center justify-center gap-xs bg-surface text-on-surface-variant border border-border rounded-xl px-lg py-sm hover:bg-surface-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+          >
+            <span className="font-label text-label-md">No se pudo atender</span>
+          </button>
+        </footer>
+      )}
     </div>
+  );
+}
+
+export function CrewAssignmentDetailClient({ id }: { id: string }) {
+  return (
+    <RequireAuth allowedRoles={["crew", "admin"]} loginHref="/">
+      <CrewAssignmentDetailBody id={id} />
+    </RequireAuth>
   );
 }

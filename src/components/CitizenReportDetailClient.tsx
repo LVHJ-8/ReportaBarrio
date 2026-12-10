@@ -7,32 +7,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
 import type { ReportRecord } from "@/domain/report";
 import { subscribeReportById } from "@/lib/firebase/reportsRepository";
-import { findReportByIdOrSlug, type ReportItem } from "@/lib/mockData";
-
-function mapMockToRecord(item: ReportItem): ReportRecord {
-  return {
-    id: item.slug,
-    code: item.id,
-    title: item.title,
-    type: item.type,
-    description: item.description,
-    location: {
-      lat: item.lat,
-      lng: item.lng,
-      address: item.address,
-      zone: item.zone,
-    },
-    reporterId: "demo",
-    reporterName: item.reporter,
-    priority: item.priority,
-    status: item.status,
-    crewId: item.crew === "Sin asignar" ? null : item.crew,
-    crewName: item.crew,
-    beforeImageUrl: item.gallery[0] ?? item.image,
-    createdAt: item.date,
-    updatedAt: item.date,
-  };
-}
+import { findReportByIdOrSlug, mapMockItemToReportRecord } from "@/lib/mockData";
 
 function formatDisplayDate(isoOrLabel: string): string {
   const date = new Date(isoOrLabel);
@@ -47,7 +22,7 @@ function formatDisplayDate(isoOrLabel: string): string {
 function ReportDetailBody({ id }: { id: string }) {
   const staticFallback = findReportByIdOrSlug(id);
   const [report, setReport] = useState<ReportRecord | null>(
-    staticFallback ? mapMockToRecord(staticFallback) : null
+    staticFallback ? mapMockItemToReportRecord(staticFallback) : null
   );
   const [loading, setLoading] = useState(!staticFallback);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -221,7 +196,7 @@ function ReportDetailBody({ id }: { id: string }) {
 
 export function CitizenReportDetailClient({ id }: { id: string }) {
   return (
-    <RequireAuth>
+    <RequireAuth allowedRoles={["citizen", "admin"]} loginHref="/">
       <ReportDetailBody id={id} />
     </RequireAuth>
   );

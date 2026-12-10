@@ -47,7 +47,12 @@ export function MobileBottomNav({
 
 export function citizenNavItems(active: "inicio" | "reportes" | "mapa" | "perfil"): NavTabItem[] {
   return [
-    { label: "Inicio", icon: "home", href: "/", active: active === "inicio" },
+    {
+      label: "Inicio",
+      icon: "home",
+      href: "/vecinos/notificaciones",
+      active: active === "inicio",
+    },
     {
       label: "Mis reportes",
       icon: "assignment",

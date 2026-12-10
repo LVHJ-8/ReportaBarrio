@@ -15,6 +15,12 @@ describe("Firebase Auth error mapping", () => {
     expect(getFirebaseAuthErrorMessage({ code: "auth/network-request-failed" })).toBe(
       "Sin conexión a internet. Verifica tu red."
     );
+    expect(getFirebaseAuthErrorMessage({ code: "auth/popup-closed-by-user" })).toBe(
+      "Se cerró la ventana de Google antes de completar el ingreso."
+    );
+    expect(getFirebaseAuthErrorMessage({ code: "auth/popup-blocked" })).toBe(
+      "El navegador bloqueó la ventana emergente de Google. Permite popups e inténtalo de nuevo."
+    );
   });
 
   it("falls back cleanly on unknown errors", () => {

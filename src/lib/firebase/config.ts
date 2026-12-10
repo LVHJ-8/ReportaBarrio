@@ -40,6 +40,12 @@ function assertConfigured(): void {
   }
 }
 
+/** Returns a shallow copy of the public Firebase configuration for secondary app instances. */
+export function getPublicFirebaseConfig() {
+  assertConfigured();
+  return { ...firebaseConfig };
+}
+
 export function getFirebaseApp(): FirebaseApp {
   assertConfigured();
   return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
