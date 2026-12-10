@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { useAuth } from "@/components/AuthProvider";
+import { CivicMap } from "@/components/CivicMap";
 import { ReportTimeline } from "@/components/ReportTimeline";
 import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
@@ -236,34 +237,23 @@ function AdminReportDetailBody({ id }: { id: string }) {
             </section>
 
             <section className="bg-surface border border-border rounded-md overflow-hidden shadow-sm flex flex-col">
-              <div className="relative w-full h-48 bg-surface-subtle overflow-hidden">
-                <svg
-                  className="w-full h-full"
-                  viewBox="0 0 640 192"
-                  preserveAspectRatio="xMidYMid slice"
-                  aria-hidden="true"
-                >
-                  <rect width="640" height="192" fill="#EEF3F9" />
-                  <rect x="24" y="20" width="140" height="60" rx="6" fill="#E2E8F0" />
-                  <rect x="188" y="20" width="180" height="60" rx="6" fill="#DCE8D5" />
-                  <rect x="392" y="20" width="220" height="60" rx="6" fill="#E2E8F0" />
-                  <rect x="24" y="108" width="140" height="64" rx="6" fill="#E2E8F0" />
-                  <rect x="188" y="108" width="180" height="64" rx="6" fill="#E2E8F0" />
-                  <rect x="392" y="108" width="220" height="64" rx="6" fill="#E2E8F0" />
-                  <path d="M0 94 H640" stroke="#FFFFFF" strokeWidth="12" />
-                  <path d="M176 0 V192" stroke="#FFFFFF" strokeWidth="12" />
-                  <path d="M380 0 V192" stroke="#FFFFFF" strokeWidth="12" />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <span className="w-11 h-11 rounded-full bg-surface shadow-md border border-border flex items-center justify-center">
-                    <span
-                      className="material-symbols-outlined text-2xl text-accent material-symbols-filled"
-                      aria-hidden="true"
-                    >
-                      location_on
-                    </span>
-                  </span>
-                </div>
+              <div className="relative w-full h-52 bg-surface-subtle overflow-hidden">
+                <CivicMap
+                  center={[report.location.lat, report.location.lng]}
+                  zoom={16}
+                  pins={[
+                    {
+                      id: report.id,
+                      lat: report.location.lat,
+                      lng: report.location.lng,
+                      status,
+                      type: report.type,
+                      title: report.title,
+                    },
+                  ]}
+                  selectedPinId={report.id}
+                  showZoomControl={false}
+                />
               </div>
               <div className="px-xl py-md flex items-center justify-between gap-md">
                 <span className="font-title text-title-md text-on-surface">

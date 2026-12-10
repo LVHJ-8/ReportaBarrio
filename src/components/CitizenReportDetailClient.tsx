@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CivicMap } from "@/components/CivicMap";
 import { ReportTimeline } from "@/components/ReportTimeline";
 import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
@@ -132,29 +133,24 @@ function ReportDetailBody({ id }: { id: string }) {
         </section>
 
         <section className="bg-surface border border-border rounded-md overflow-hidden shadow-sm flex items-center gap-md p-md">
-          <div className="relative w-24 h-20 rounded-sm bg-surface-subtle overflow-hidden shrink-0 border border-border">
-            <svg
-              className="w-full h-full"
-              viewBox="0 0 96 80"
-              preserveAspectRatio="xMidYMid slice"
-              aria-hidden="true"
-            >
-              <rect width="96" height="80" fill="#EEF3F9" />
-              <rect x="8" y="8" width="32" height="24" rx="2" fill="#E2E8F0" />
-              <rect x="52" y="8" width="36" height="24" rx="2" fill="#E2E8F0" />
-              <rect x="8" y="48" width="32" height="24" rx="2" fill="#DCE8D5" />
-              <rect x="52" y="48" width="36" height="24" rx="2" fill="#E2E8F0" />
-              <path d="M0 40 H96" stroke="#FFFFFF" strokeWidth="6" />
-              <path d="M46 0 V80" stroke="#FFFFFF" strokeWidth="6" />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <span
-                className="material-symbols-outlined text-2xl text-accent material-symbols-filled"
-                aria-hidden="true"
-              >
-                location_on
-              </span>
-            </div>
+          <div className="relative w-28 h-24 rounded-sm bg-surface-subtle overflow-hidden shrink-0 border border-border">
+            <CivicMap
+              center={[report.location.lat, report.location.lng]}
+              zoom={16}
+              pins={[
+                {
+                  id: report.id,
+                  lat: report.location.lat,
+                  lng: report.location.lng,
+                  status: report.status,
+                  type: report.type,
+                  title: report.title,
+                },
+              ]}
+              selectedPinId={report.id}
+              interactive={false}
+              showZoomControl={false}
+            />
           </div>
 
           <div className="flex-1 min-w-0 flex flex-col gap-xs">
