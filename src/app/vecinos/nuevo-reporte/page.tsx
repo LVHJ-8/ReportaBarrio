@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
+import { RequireAuth } from "@/components/RequireAuth";
+import { CreateReportInputSchema, type ReportType } from "@/domain/report";
+import { createReport } from "@/lib/firebase/reportsRepository";
 
-const DAMAGE_TYPES = [
+const DAMAGE_TYPES: Array<{ value: ReportType; icon: string }> = [
   { value: "Bache", icon: "warning" },
   { value: "Luminaria", icon: "lightbulb" },
   { value: "Desagüe", icon: "water_drop" },
@@ -13,15 +17,28 @@ const DAMAGE_TYPES = [
   { value: "Otro", icon: "more_horiz" },
 ];
 
-export default function NuevoReportePage() {
+const ZONES = ["Lince Norte", "Lince Sur", "Cercado", "Magdalena"] as const;
+
+function NuevoReporteContent() {
   const router = useRouter();
+  const { user, profile } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedType, setSelectedType] = useState(DAMAGE_TYPES[0]);
-  const [description, setDescription] = useState(
-    "Hueco grande que dificulta el paso de vehículos"
-  );
-  const [photoAttached, setPhotoAttached] = useState(false);
+  const [address, setAddress] = useState("Av. Arequipa 1240, Lince");
+  const [zone, setZone] = useState<string>("Lince Norte");
+  const [description, setDescription] = useState("");
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
+    lat: -12.0825,
+    lng: -77.0355,
+  });
+  const [gpsStatus, setGpsStatus] = useState<string>("Ubicación predeterminada (Lince)");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -33,9 +50,105 @@ export default function NuevoReportePage() {
     return () => document.removeEventListener("click", handleOutsideClick);
   }, []);
 
-  function handleSubmit(e: FormEvent) {
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) {
+        URL.revokeObjectURL(photoPreviewUrl);
+      }
+    };
+  }, [photoPreviewUrl]);
+
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setErrorMessage("Selecciona un archivo de imagen válido.");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage("La imagen supera los 5 MB permitidos.");
+      return;
+    }
+
+    setErrorMessage(null);
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoFile(file);
+    setPhotoPreviewUrl(URL.createObjectURL(file));
+  }
+
+  function handleDetectLocation() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatus("Tu navegador no soporta geolocalización; ingresa la dirección.");
+      return;
+    }
+
+    setGpsStatus("Obteniendo coordenadas GPS…");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = Number(position.coords.latitude.toFixed(5));
+        const lng = Number(position.coords.longitude.toFixed(5));
+        setCoords({ lat, lng });
+        setGpsStatus(`GPS detectado (${lat}, ${lng})`);
+      },
+      () => {
+        setGpsStatus("No se pudo obtener GPS; verifica permisos o usa dirección manual.");
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    router.push("/vecinos/mis-reportes");
+    setErrorMessage(null);
+
+    if (!user) {
+      setErrorMessage("Debes iniciar sesión para enviar un reporte.");
+      return;
+    }
+
+    const cleanAddress = address.trim();
+    const generatedTitle = `${selectedType.value} – ${cleanAddress || "Incidencia urbana"}`;
+
+    const validation = CreateReportInputSchema.safeParse({
+      type: selectedType.value,
+      title: generatedTitle,
+      description,
+      location: {
+        lat: coords.lat,
+        lng: coords.lng,
+        address: cleanAddress,
+        zone,
+      },
+      priority: "Normal",
+    });
+
+    if (!validation.success) {
+      const firstIssue = validation.error.issues[0];
+      setErrorMessage(firstIssue?.message ?? "Revisa los campos del formulario.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await createReport(
+        validation.data,
+        {
+          uid: user.uid,
+          name: profile?.name ?? user.displayName ?? "Vecino",
+        },
+        photoFile
+      );
+
+      router.replace(`/vecinos/reportes/${result.id}`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "No se pudo guardar el reporte en Firestore."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -55,20 +168,39 @@ export default function NuevoReportePage() {
 
       <main className="flex-1 px-lg py-xl flex flex-col gap-xl">
         <form className="flex flex-col gap-xl" onSubmit={handleSubmit}>
+          {errorMessage && (
+            <div
+              role="alert"
+              className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+            >
+              {errorMessage}
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFileChange}
+            className="hidden"
+            aria-label="Adjuntar fotografía de la incidencia"
+          />
+
           <button
             type="button"
-            onClick={() => setPhotoAttached((prev) => !prev)}
+            onClick={() => fileInputRef.current?.click()}
             className="w-full bg-surface border-2 border-dashed border-border-strong rounded-md px-xl py-2xl flex flex-col items-center justify-center gap-md hover:border-primary hover:bg-primary-container/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
           >
-            {photoAttached ? (
+            {photoPreviewUrl ? (
               <>
                 <img
-                  src="/images/stitch-17ce849c1ff4.jpg"
+                  src={photoPreviewUrl}
                   alt="Vista previa de foto seleccionada"
-                  className="w-24 h-24 rounded-md object-cover border border-border"
+                  className="w-28 h-28 rounded-md object-cover border border-border"
                 />
                 <span className="font-title text-title-md text-primary">
-                  Foto adjuntada (toca para cambiar)
+                  {photoFile?.name ?? "Foto adjuntada"} (toca para cambiar)
                 </span>
               </>
             ) : (
@@ -82,7 +214,7 @@ export default function NuevoReportePage() {
                   Toma o sube una foto
                 </span>
                 <span className="font-body text-body-md text-on-surface-variant">
-                  Una imagen clara ayuda a ubicar y atender el daño
+                  Opcional: una imagen clara ayuda a ubicar y atender el daño
                 </span>
               </>
             )}
@@ -153,78 +285,85 @@ export default function NuevoReportePage() {
             <span className="font-label text-label-md text-on-surface">Descripción</span>
             <textarea
               rows={3}
+              required
+              minLength={5}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe el problema urbano (ej. Hueco grande que dificulta el paso de vehículos)"
               className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md px-lg py-md font-body text-body-lg text-pretty focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change ease-state-change"
             />
           </label>
 
-          <section className="bg-surface border border-border rounded-md overflow-hidden shadow-sm flex flex-col">
-            <div className="relative w-full h-36 bg-surface-subtle overflow-hidden">
-              <svg
-                className="w-full h-full"
-                viewBox="0 0 360 144"
-                preserveAspectRatio="xMidYMid slice"
-                aria-hidden="true"
+          <section className="bg-surface border border-border rounded-md p-lg shadow-sm flex flex-col gap-md">
+            <div className="flex items-center justify-between gap-sm">
+              <span className="font-title text-title-md text-on-surface">Ubicación</span>
+              <button
+                type="button"
+                onClick={handleDetectLocation}
+                className="inline-flex items-center gap-xs font-label text-label-md text-primary hover:underline"
               >
-                <rect width="360" height="144" fill="#EEF3F9" />
-                <rect x="24" y="16" width="84" height="44" rx="4" fill="#E2E8F0" />
-                <rect x="128" y="16" width="104" height="44" rx="4" fill="#E2E8F0" />
-                <rect x="252" y="16" width="84" height="44" rx="4" fill="#E2E8F0" />
-                <rect x="24" y="80" width="84" height="48" rx="4" fill="#E2E8F0" />
-                <rect x="128" y="80" width="104" height="48" rx="4" fill="#DCE8D5" />
-                <rect x="252" y="80" width="84" height="48" rx="4" fill="#E2E8F0" />
-                <path d="M0 70 H360" stroke="#FFFFFF" strokeWidth="10" />
-                <path d="M118 0 V144" stroke="#FFFFFF" strokeWidth="10" />
-                <path d="M242 0 V144" stroke="#FFFFFF" strokeWidth="8" />
-                <path d="M0 70 H360" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="4 4" />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <span className="w-10 h-10 rounded-full bg-surface shadow-md flex items-center justify-center border border-border">
-                  <span
-                    className="material-symbols-outlined text-2xl text-accent material-symbols-filled"
-                    aria-hidden="true"
-                  >
-                    location_on
-                  </span>
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  my_location
                 </span>
-              </div>
+                <span>Detectar GPS</span>
+              </button>
             </div>
 
-            <div className="p-lg flex items-center justify-between gap-md">
-              <div className="flex items-start gap-sm min-w-0">
-                <span
-                  className="material-symbols-outlined text-xl text-primary shrink-0 mt-xs"
-                  aria-hidden="true"
-                >
-                  pin_drop
-                </span>
-                <div className="flex flex-col">
-                  <span className="font-title text-title-md text-on-surface">
-                    Av. Arequipa 1240, Lince
-                  </span>
-                  <span className="font-body text-body-md text-on-surface-variant">
-                    Ubicación detectada por GPS
-                  </span>
-                </div>
-              </div>
-              <Link
-                href="/vecinos/mapa"
-                className="font-label text-label-md text-primary shrink-0 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-sm text-on-surface-variant">Dirección</span>
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Av. Arequipa 1240, Lince"
+                className="w-full bg-background text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              />
+            </label>
+
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-sm text-on-surface-variant">Zona</span>
+              <select
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+                className="w-full bg-background text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
-                Ajustar ubicación
-              </Link>
-            </div>
+                {ZONES.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <p className="font-body text-body-md text-on-surface-variant flex items-center gap-xs">
+              <span className="material-symbols-outlined text-lg text-primary" aria-hidden="true">
+                pin_drop
+              </span>
+              <span className="tabular-nums">{gpsStatus}</span>
+            </p>
           </section>
 
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change ease-state-change"
+            disabled={submitting}
+            className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change ease-state-change"
           >
-            <span className="font-label text-label-lg">Enviar reporte</span>
+            <span className="font-label text-label-lg">
+              {submitting ? "Enviando reporte…" : "Enviar reporte"}
+            </span>
           </button>
         </form>
       </main>
     </div>
+  );
+}
+
+export default function NuevoReportePage() {
+  return (
+    <RequireAuth>
+      <NuevoReporteContent />
+    </RequireAuth>
   );
 }

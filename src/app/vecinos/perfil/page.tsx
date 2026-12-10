@@ -1,8 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { citizenNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
+import { RequireAuth } from "@/components/RequireAuth";
+import { getRoleLabel } from "@/domain/report";
 
 const MENU_ROWS = [
   { icon: "person", label: "Editar datos personales", href: "#editar-datos" },
@@ -14,8 +17,32 @@ const SUPPORT_ROWS = [
   { icon: "shield", label: "Términos y privacidad", href: "#terminos" },
 ];
 
-export default function PerfilPage() {
+function PerfilContent() {
+  const router = useRouter();
+  const { profile, user, signOut } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const displayName = profile?.name ?? user?.displayName ?? "Vecino";
+  const displayEmail = profile?.email ?? user?.email ?? "";
+  const roleLabel = getRoleLabel(profile?.role ?? "citizen");
+  const initials =
+    displayName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "RB";
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/vecinos/iniciar-sesion");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">
@@ -24,17 +51,22 @@ export default function PerfilPage() {
           aria-hidden="true"
           className="w-20 h-20 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm"
         >
-          <span className="font-headline text-headline-md">RQ</span>
+          <span className="font-headline text-headline-md">{initials}</span>
         </div>
 
         <div className="flex flex-col items-center gap-xs">
           <div className="flex items-center gap-sm flex-wrap justify-center">
-            <h1 className="font-headline text-headline-md text-on-surface">Rosa Quispe Huamán</h1>
+            <h1 className="font-headline text-headline-md text-on-surface">{displayName}</h1>
             <span className="inline-flex items-center bg-primary-container text-on-primary-container rounded-full px-md py-xs">
-              <span className="font-label text-label-sm">Ciudadano</span>
+              <span className="font-label text-label-sm">{roleLabel}</span>
             </span>
           </div>
-          <p className="font-body text-body-md text-on-surface-variant">rosa.quispe@correo.pe</p>
+          <p className="font-body text-body-md text-on-surface-variant">{displayEmail}</p>
+          {profile?.zone && (
+            <p className="font-label text-label-sm text-on-surface-variant">
+              Zona: {profile.zone}
+            </p>
+          )}
         </div>
       </header>
 
@@ -111,15 +143,19 @@ export default function PerfilPage() {
         </section>
 
         <div className="flex flex-col items-center gap-md">
-          <Link
-            href="/vecinos/iniciar-sesion"
-            className="w-full inline-flex items-center justify-center gap-sm bg-surface text-on-error-container border border-error rounded-xl px-xl py-md hover:bg-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 transition-colors duration-state-change"
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-sm bg-surface text-on-error-container border border-error rounded-xl px-xl py-md hover:bg-error-container disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 transition-colors duration-state-change"
           >
             <span className="material-symbols-outlined text-xl text-error" aria-hidden="true">
               logout
             </span>
-            <span className="font-label text-label-lg">Cerrar sesión</span>
-          </Link>
+            <span className="font-label text-label-lg">
+              {signingOut ? "Cerrando sesión…" : "Cerrar sesión"}
+            </span>
+          </button>
 
           <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
             v1.0.0
@@ -129,5 +165,13 @@ export default function PerfilPage() {
 
       <MobileBottomNav items={citizenNavItems("perfil")} />
     </div>
+  );
+}
+
+export default function PerfilPage() {
+  return (
+    <RequireAuth>
+      <PerfilContent />
+    </RequireAuth>
   );
 }

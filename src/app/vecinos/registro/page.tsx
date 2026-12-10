@@ -2,15 +2,74 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { PasswordInput } from "@/components/PasswordInput";
+import { getHomeRouteForRole } from "@/domain/report";
+import { getFirebaseAuthErrorMessage, registerCitizen } from "@/lib/firebase/auth";
 
 export default function RegistroPage() {
   const router = useRouter();
+  const { user, role, loading, configured, refreshProfile } = useAuth();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  function handleSubmit(e: FormEvent) {
+  useEffect(() => {
+    if (!loading && user && role) {
+      router.replace(getHomeRouteForRole(role));
+    }
+  }, [loading, role, router, user]);
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    router.push("/vecinos/mis-reportes");
+    setErrorMessage(null);
+
+    if (!configured) {
+      setErrorMessage("Firebase no está configurado en .env.local.");
+      return;
+    }
+
+    if (name.trim().length < 3) {
+      setErrorMessage("Ingresa tu nombre completo (mínimo 3 caracteres).");
+      return;
+    }
+
+    if (password.length < 8) {
+      setErrorMessage("La contraseña debe tener al menos 8 caracteres.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMessage("Las contraseñas no coinciden.");
+      return;
+    }
+
+    if (!acceptedTerms) {
+      setErrorMessage("Debes aceptar los términos y la política de privacidad.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await registerCitizen({
+        name,
+        email,
+        password,
+        phone,
+      });
+      await refreshProfile();
+      router.replace("/vecinos/mis-reportes");
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -37,11 +96,23 @@ export default function RegistroPage() {
 
           <main>
             <form className="flex flex-col gap-lg" onSubmit={handleSubmit}>
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
               <label className="flex flex-col gap-xs">
                 <span className="font-label text-label-md text-on-surface">Nombre completo</span>
                 <input
                   type="text"
                   autoComplete="name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   placeholder="Rosa Quispe Huamán"
                   className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md px-lg py-md font-body text-body-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change ease-state-change"
                 />
@@ -53,6 +124,9 @@ export default function RegistroPage() {
                   type="email"
                   inputMode="email"
                   autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   placeholder="correo@ejemplo.com"
                   className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md px-lg py-md font-body text-body-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change ease-state-change"
                 />
@@ -64,6 +138,8 @@ export default function RegistroPage() {
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   placeholder="987 654 321"
                   className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md px-lg py-md font-body text-body-lg tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change ease-state-change"
                 />
@@ -74,6 +150,10 @@ export default function RegistroPage() {
                 label="Contraseña"
                 placeholder="Mínimo 8 caracteres"
                 autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                required
+                minLength={8}
               />
 
               <PasswordInput
@@ -81,11 +161,17 @@ export default function RegistroPage() {
                 label="Confirmar contraseña"
                 placeholder="Repite tu contraseña"
                 autoComplete="new-password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                required
+                minLength={8}
               />
 
               <label className="flex items-start gap-md pt-xs cursor-pointer">
                 <input
                   type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
                   className="mt-xs w-5 h-5 rounded-sm border-border-strong text-primary focus:ring-primary focus:ring-offset-0"
                 />
                 <span className="font-body text-body-md text-on-surface-variant">
@@ -95,9 +181,12 @@ export default function RegistroPage() {
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change ease-state-change"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change ease-state-change"
               >
-                <span className="font-label text-label-lg">Registrarme</span>
+                <span className="font-label text-label-lg">
+                  {submitting ? "Creando cuenta…" : "Registrarme"}
+                </span>
               </button>
             </form>
           </main>

@@ -8,13 +8,14 @@ service firebase.storage {
 
     function isValidImage() {
       return request.resource != null
-        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
 
     function isCrewOrAdmin() {
       return isSignedIn()
-        && request.auth.token.role in ['crew', 'admin'];
+        && request.auth.token.role != null
+        && request.auth.token.role in ['crew', 'cuadrilla', 'admin', 'administrador'];
     }
 
     match /reports/{reportId}/before/{fileName} {

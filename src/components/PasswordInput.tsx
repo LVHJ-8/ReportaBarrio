@@ -9,6 +9,8 @@ interface PasswordInputProps {
   autoComplete?: string;
   value?: string;
   onChange?: (val: string) => void;
+  required?: boolean;
+  minLength?: number;
 }
 
 export function PasswordInput({
@@ -18,6 +20,8 @@ export function PasswordInput({
   autoComplete = "current-password",
   value,
   onChange,
+  required,
+  minLength,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
 
@@ -32,6 +36,8 @@ export function PasswordInput({
           placeholder={placeholder}
           value={value}
           onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+          required={required}
+          minLength={minLength}
           className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md pl-lg pr-2xl py-md font-body text-body-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change ease-state-change"
         />
         <button

@@ -26,6 +26,59 @@ export type ReportType = (typeof REPORT_TYPES)[number];
 export const USER_ROLES = ["citizen", "crew", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export interface UserProfile {
+  uid: string;
+  name: string;
+  email: string;
+  phone?: string;
+  zone: string;
+  role: UserRole;
+  crewId?: string;
+  createdAt?: string;
+}
+
+const ROLE_ALIASES: Record<string, UserRole> = {
+  citizen: "citizen",
+  vecino: "citizen",
+  ciudadano: "citizen",
+  crew: "crew",
+  cuadrilla: "crew",
+  admin: "admin",
+  administrador: "admin",
+};
+
+/** Normalizes English/Spanish role values into canonical `UserRole`. */
+export function normalizeUserRole(raw: unknown): UserRole {
+  if (typeof raw !== "string") return "citizen";
+  return ROLE_ALIASES[raw.trim().toLowerCase()] ?? "citizen";
+}
+
+/** Returns the default home path for an authenticated user's role. */
+export function getHomeRouteForRole(role: UserRole): string {
+  switch (role) {
+    case "admin":
+      return "/admin/dashboard";
+    case "crew":
+      return "/cuadrilla/asignaciones";
+    case "citizen":
+    default:
+      return "/vecinos/mis-reportes";
+  }
+}
+
+/** Human-readable Spanish label for a user role. */
+export function getRoleLabel(role: UserRole): string {
+  switch (role) {
+    case "admin":
+      return "Administrador";
+    case "crew":
+      return "Cuadrilla";
+    case "citizen":
+    default:
+      return "Vecino";
+  }
+}
+
 export const ALLOWED_STATUS_TRANSITIONS: Record<ReportStatus, readonly ReportStatus[]> = {
   Recibido: ["En revisión", "Asignado"],
   "En revisión": ["Asignado", "Resuelto"],

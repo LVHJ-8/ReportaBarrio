@@ -9,15 +9,17 @@ service cloud.firestore {
     function role() {
       return isSignedIn() && request.auth.token.role != null
         ? request.auth.token.role
-        : 'citizen';
+        : (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+            : 'citizen');
     }
 
     function isAdmin() {
-      return isSignedIn() && role() == 'admin';
+      return isSignedIn() && role() in ['admin', 'administrador'];
     }
 
     function isCrew() {
-      return isSignedIn() && (role() == 'crew' || role() == 'admin');
+      return isSignedIn() && role() in ['crew', 'cuadrilla', 'admin', 'administrador'];
     }
 
     function isOwner(uid) {

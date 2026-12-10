@@ -7,6 +7,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -22,6 +23,7 @@ import {
   type ReportRecord,
   type ReportStatus,
 } from "@/domain/report";
+import { compressImageToDataUrl } from "@/lib/imageCompression";
 import { getFirebaseStorage, getFirestoreDb } from "./config";
 
 const REPORTS_COLLECTION = "reports";
@@ -48,7 +50,12 @@ function mapDocToReport(id: string, data: DocumentData): ReportRecord {
     reporterName: String(data.reporterName ?? "Vecino"),
     priority: data.priority ?? "Normal",
     status: data.status ?? "Recibido",
-    crewId: typeof data.crewId === "string" ? data.crewId : null,
+    crewId:
+      typeof data.assignedCrewId === "string"
+        ? data.assignedCrewId
+        : typeof data.crewId === "string"
+          ? data.crewId
+          : null,
     crewName: String(data.crewName ?? "Sin asignar"),
     beforeImageUrl: String(data.beforeImageUrl ?? ""),
     afterImageUrl: typeof data.afterImageUrl === "string" ? data.afterImageUrl : undefined,
@@ -108,6 +115,26 @@ export function subscribeReportsByCrew(
   );
 }
 
+export function subscribeReportById(
+  reportId: string,
+  onData: (report: ReportRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(getFirestoreDb(), REPORTS_COLLECTION, reportId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapDocToReport(snap.id, snap.data()));
+    },
+    (error) => {
+      onError?.(error);
+    }
+  );
+}
+
 export async function getReportById(reportId: string): Promise<ReportRecord | null> {
   const snap = await getDoc(doc(getFirestoreDb(), REPORTS_COLLECTION, reportId));
   if (!snap.exists()) return null;
@@ -116,21 +143,54 @@ export async function getReportById(reportId: string): Promise<ReportRecord | nu
 
 export async function createReport(
   input: CreateReportInput,
-  reporter: { uid: string; name: string }
-): Promise<string> {
+  reporter: { uid: string; name: string },
+  imageFile?: File | null
+): Promise<{ id: string; photoUploaded: boolean; photoWarning?: string }> {
   const parsed = CreateReportInputSchema.parse(input);
-  const refDoc = await addDoc(collection(getFirestoreDb(), REPORTS_COLLECTION), {
+  const db = getFirestoreDb();
+  const reportRef = doc(collection(db, REPORTS_COLLECTION));
+
+  let beforeImageUrl = parsed.beforeImageUrl ?? "";
+  let photoUploaded = Boolean(beforeImageUrl);
+  let photoWarning: string | undefined;
+
+  if (imageFile) {
+    try {
+      beforeImageUrl = await uploadReportImage({
+        reportId: reportRef.id,
+        stage: "before",
+        file: imageFile,
+        filename: imageFile.name || "report-photo.jpg",
+        contentType: imageFile.type || "image/jpeg",
+      });
+      photoUploaded = true;
+    } catch {
+      const compactFallback = await compressImageToDataUrl(imageFile);
+      if (compactFallback) {
+        beforeImageUrl = compactFallback;
+        photoUploaded = true;
+      } else {
+        photoWarning =
+          "El reporte se guardó en Firestore, pero no se pudo subir la imagen a Firebase Storage.";
+      }
+    }
+  }
+
+  await setDoc(reportRef, {
     ...parsed,
+    code: `#RB-${reportRef.id.slice(0, 6).toUpperCase()}`,
     reporterId: reporter.uid,
     reporterName: reporter.name,
     status: "Recibido" satisfies ReportStatus,
     crewId: null,
+    assignedCrewId: null,
     crewName: "Sin asignar",
-    beforeImageUrl: parsed.beforeImageUrl ?? "",
+    beforeImageUrl,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  return refDoc.id;
+
+  return { id: reportRef.id, photoUploaded, photoWarning };
 }
 
 export async function transitionReportStatus(params: {
@@ -168,12 +228,15 @@ export async function uploadReportImage(params: {
   stage: "before" | "after";
   file: Blob;
   filename: string;
+  contentType?: string;
 }): Promise<string> {
   const safeName = params.filename.replace(/[^a-zA-Z0-9._-]/g, "_");
   const storageRef = ref(
     getFirebaseStorage(),
     `reports/${params.reportId}/${params.stage}/${Date.now()}-${safeName}`
   );
-  await uploadBytes(storageRef, params.file);
+  await uploadBytes(storageRef, params.file, {
+    contentType: params.contentType || params.file.type || "image/jpeg",
+  });
   return getDownloadURL(storageRef);
 }
