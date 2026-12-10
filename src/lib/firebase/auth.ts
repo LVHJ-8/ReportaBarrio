@@ -1,20 +1,64 @@
+import { deleteApp, initializeApp } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
+  getAuth,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type Unsubscribe,
   type User,
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { normalizeUserRole, type UserProfile, type UserRole } from "@/domain/report";
-import { getFirebaseAuth, getFirestoreDb } from "./config";
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from "firebase/firestore";
+import { normalizeUserRole, type UserProfile } from "@/domain/report";
+import { getFirebaseAuth, getFirestoreDb, getPublicFirebaseConfig } from "./config";
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
   const credential = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
   return credential.user;
+}
+
+export async function signInWithGoogle(): Promise<{ user: User; profile: UserProfile }> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+
+  const credential = await signInWithPopup(getFirebaseAuth(), provider);
+  const { user } = credential;
+  const db = getFirestoreDb();
+  const userRef = doc(db, "users", user.uid);
+  const existing = await getDoc(userRef);
+
+  if (!existing.exists()) {
+    const displayName = user.displayName?.trim() || "Vecino";
+    const email = user.email ?? "";
+    const photoUrl = user.photoURL ?? "";
+
+    await setDoc(userRef, {
+      uid: user.uid,
+      email,
+      nombre: displayName,
+      name: displayName,
+      fotoUrl: photoUrl,
+      role: "vecino",
+      zone: "Lince",
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  const profile = await resolveUserSessionProfile(user);
+  return { user, profile };
 }
 
 export async function registerCitizen(params: {
@@ -38,15 +82,111 @@ export async function registerCitizen(params: {
 
   await setDoc(doc(getFirestoreDb(), "users", credential.user.uid), {
     uid: credential.user.uid,
+    nombre: cleanName,
     name: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
-    role: "citizen" satisfies UserRole,
+    fotoUrl: credential.user.photoURL ?? "",
+    role: "vecino",
     zone: params.zone ?? "Lince",
     createdAt: serverTimestamp(),
   });
 
   return credential.user;
+}
+
+/**
+ * Creates a crew account using a secondary Firebase App instance so the
+ * currently authenticated admin session is never interrupted or replaced.
+ */
+export async function createCrewAccountByAdmin(params: {
+  name: string;
+  email: string;
+  password: string;
+  crewId: string;
+  phone?: string;
+  zone?: string;
+}): Promise<UserProfile> {
+  const cleanName = params.name.trim();
+  const cleanEmail = params.email.trim();
+  const cleanPhone = params.phone?.trim() ?? "";
+
+  const secondaryApp = initializeApp(
+    getPublicFirebaseConfig(),
+    `secondary-crew-creator-${Date.now()}`
+  );
+  const secondaryAuth = getAuth(secondaryApp);
+
+  let createdUid = "";
+  try {
+    const credential = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      cleanEmail,
+      params.password
+    );
+    await updateProfile(credential.user, { displayName: cleanName });
+    createdUid = credential.user.uid;
+    await signOut(secondaryAuth);
+  } finally {
+    await deleteApp(secondaryApp);
+  }
+
+  await setDoc(doc(getFirestoreDb(), "users", createdUid), {
+    uid: createdUid,
+    nombre: cleanName,
+    name: cleanName,
+    email: cleanEmail,
+    phone: cleanPhone,
+    fotoUrl: "",
+    role: "cuadrilla",
+    crewId: params.crewId,
+    zone: params.zone ?? "Lince",
+    createdAt: serverTimestamp(),
+  });
+
+  return {
+    uid: createdUid,
+    name: cleanName,
+    email: cleanEmail,
+    phone: cleanPhone,
+    zone: params.zone ?? "Lince",
+    role: "crew",
+    crewId: params.crewId,
+  };
+}
+
+export function subscribeCrewAccounts(
+  onData: (accounts: UserProfile[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(getFirestoreDb(), "users"),
+    where("role", "in", ["cuadrilla", "crew"])
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: UserProfile[] = snapshot.docs.map((item) => {
+        const data = item.data();
+        return {
+          uid: item.id,
+          name:
+            typeof data.nombre === "string" && data.nombre.trim()
+              ? data.nombre
+              : typeof data.name === "string"
+                ? data.name
+                : "Operario",
+          email: String(data.email ?? ""),
+          phone: typeof data.phone === "string" ? data.phone : undefined,
+          zone: typeof data.zone === "string" ? data.zone : "Lince",
+          role: normalizeUserRole(data.role),
+          crewId: typeof data.crewId === "string" ? data.crewId : undefined,
+        };
+      });
+      onData(items);
+    },
+    (error) => onError?.(error)
+  );
 }
 
 export async function signOutUser(): Promise<void> {
@@ -57,7 +197,7 @@ export async function sendResetPassword(email: string): Promise<void> {
   await sendPasswordResetEmail(getFirebaseAuth(), email.trim());
 }
 
-/** Reads the user's Custom Claim `role` first, falling back to `users/{uid}` in Firestore. */
+/** Reads `users/{uid}` from Firestore and falls back to Custom Claims or Auth fields. */
 export async function resolveUserSessionProfile(user: User): Promise<UserProfile> {
   const token = await user.getIdTokenResult();
   const claimRole = token.claims.role ? normalizeUserRole(token.claims.role) : null;
@@ -67,13 +207,20 @@ export async function resolveUserSessionProfile(user: User): Promise<UserProfile
     if (userDoc.exists()) {
       const data = userDoc.data();
       const docRole = normalizeUserRole(data.role);
+      const resolvedName =
+        typeof data.nombre === "string" && data.nombre.trim()
+          ? data.nombre
+          : typeof data.name === "string" && data.name.trim()
+            ? data.name
+            : user.displayName ?? "Vecino";
+
       return {
         uid: user.uid,
-        name: typeof data.name === "string" && data.name.trim() ? data.name : user.displayName ?? "Vecino",
+        name: resolvedName,
         email: typeof data.email === "string" ? data.email : user.email ?? "",
         phone: typeof data.phone === "string" ? data.phone : undefined,
         zone: typeof data.zone === "string" ? data.zone : "Lince",
-        role: claimRole ?? docRole,
+        role: docRole !== "citizen" ? docRole : claimRole ?? docRole,
         crewId: typeof data.crewId === "string" ? data.crewId : undefined,
       };
     }
@@ -111,6 +258,11 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
       return "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.";
     case "auth/network-request-failed":
       return "Sin conexión a internet. Verifica tu red.";
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "Se cerró la ventana de Google antes de completar el ingreso.";
+    case "auth/popup-blocked":
+      return "El navegador bloqueó la ventana emergente de Google. Permite popups e inténtalo de nuevo.";
     default:
       return error instanceof Error && error.message
         ? error.message

@@ -30,7 +30,7 @@ function formatRelativeDate(iso: string): string {
 }
 
 function MisReportesContent() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const [activeFilter, setActiveFilter] = useState<"todos" | ReportStatus>("todos");
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [loadingReports, setLoadingReports] = useState(true);
@@ -66,9 +66,22 @@ function MisReportesContent() {
       <header className="sticky top-0 z-20 bg-surface border-b border-border px-lg pt-xl pb-md flex flex-col gap-md">
         <div className="flex items-center justify-between gap-md">
           <h1 className="font-headline text-headline-lg text-on-surface">Mis reportes</h1>
-          <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-            {visibleReports.length} activos
-          </span>
+          <div className="flex items-center gap-sm">
+            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+              {visibleReports.length} activos
+            </span>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              aria-label="Cerrar sesión"
+              className="inline-flex items-center gap-xs rounded-full border border-border px-md py-xs font-label text-label-sm text-on-surface-variant hover:text-error hover:border-error/40 hover:bg-error-container/40 transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-base text-error" aria-hidden="true">
+                logout
+              </span>
+              <span>Salir</span>
+            </button>
+          </div>
         </div>
 
         <div
@@ -209,7 +222,7 @@ function MisReportesContent() {
 
 export default function MisReportesPage() {
   return (
-    <RequireAuth>
+    <RequireAuth allowedRoles={["citizen", "admin"]} loginHref="/">
       <MisReportesContent />
     </RequireAuth>
   );

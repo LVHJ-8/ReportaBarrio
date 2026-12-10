@@ -1,22 +1,61 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { crewNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
+import { RequireAuth } from "@/components/RequireAuth";
+import { getCrewNameById, getRoleLabel, type ReportRecord } from "@/domain/report";
+import { subscribeReportsByCrew } from "@/lib/firebase/reportsRepository";
 import { CREWS_DATA } from "@/lib/mockData";
 
-export default function CuadrillaPerfilPage() {
-  const crew = CREWS_DATA[0];
+function CuadrillaPerfilContent() {
+  const router = useRouter();
+  const { profile, user, signOut } = useAuth();
+  const crewId = profile?.crewId ?? "norte";
+  const crewMeta = CREWS_DATA.find((c) => c.key === crewId) ?? CREWS_DATA[0];
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeReportsByCrew(crewId, (items) => {
+      setReports(items);
+    });
+    return () => unsubscribe();
+  }, [crewId]);
+
+  const assignedCount = reports.filter((r) => r.status !== "Resuelto").length;
+  const inProgressCount = reports.filter((r) => r.status === "En proceso").length;
+  const resolvedCount = reports.filter((r) => r.status === "Resuelto").length;
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">
       <header className="sticky top-0 z-20 bg-surface border-b border-border px-lg pt-xl pb-lg flex items-center justify-between gap-md">
         <div className="flex flex-col">
-          <h1 className="font-headline text-headline-lg text-on-surface">{crew.name}</h1>
-          <span className="font-body text-body-md text-on-surface-variant">{crew.zone}</span>
+          <h1 className="font-headline text-headline-lg text-on-surface">
+            {getCrewNameById(crewId)}
+          </h1>
+          <span className="font-body text-body-md text-on-surface-variant">
+            {profile?.name ?? user?.displayName ?? crewMeta.zone} ·{" "}
+            {getRoleLabel(profile?.role ?? "crew")}
+          </span>
         </div>
         <span
-          className={`inline-flex items-center gap-xs ${crew.statusContainer} rounded-full px-md py-xs shrink-0`}
+          className={`inline-flex items-center gap-xs ${crewMeta.statusContainer} rounded-full px-md py-xs shrink-0`}
         >
-          <span className={`w-2 h-2 rounded-full ${crew.statusDot}`} aria-hidden="true" />
-          <span className="font-label text-label-sm">{crew.status}</span>
+          <span className={`w-2 h-2 rounded-full ${crewMeta.statusDot}`} aria-hidden="true" />
+          <span className="font-label text-label-sm">{crewMeta.status}</span>
         </span>
       </header>
 
@@ -25,29 +64,29 @@ export default function CuadrillaPerfilPage() {
           <div className="bg-surface border border-border rounded-md p-md flex flex-col gap-xs">
             <span className="font-label text-label-sm text-on-surface-variant">Asignados</span>
             <span className="font-headline text-headline-md text-on-surface tabular-nums">
-              {crew.assignedCount}
+              {assignedCount}
             </span>
           </div>
           <div className="bg-accent-container border border-border rounded-md p-md flex flex-col gap-xs">
             <span className="font-label text-label-sm text-on-accent-container">En proceso</span>
             <span className="font-headline text-headline-md text-on-accent-container tabular-nums">
-              {crew.inProgressCount}
+              {inProgressCount}
             </span>
           </div>
           <div className="bg-success-container border border-border rounded-md p-md flex flex-col gap-xs">
             <span className="font-label text-label-sm text-on-success-container">Resueltos</span>
             <span className="font-headline text-headline-md text-on-success-container tabular-nums">
-              {crew.resolvedMonthCount}
+              {resolvedCount}
             </span>
           </div>
         </section>
 
         <section className="bg-surface border border-border rounded-md p-lg shadow-sm flex flex-col gap-md">
           <h2 className="font-title text-title-md text-on-surface">
-            Integrantes en turno ({crew.members.length})
+            Integrantes en turno ({crewMeta.members.length})
           </h2>
           <ul className="flex flex-col gap-sm">
-            {crew.members.map((member) => (
+            {crewMeta.members.map((member) => (
               <li
                 key={member.name}
                 className="flex items-center gap-md p-sm rounded-sm bg-surface-subtle"
@@ -75,16 +114,29 @@ export default function CuadrillaPerfilPage() {
           >
             Ir a mis asignaciones
           </Link>
-          <Link
-            href="/"
-            className="w-full inline-flex items-center justify-center bg-surface text-on-surface-variant border border-border rounded-xl px-xl py-md font-label text-label-md hover:bg-surface-subtle"
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-sm bg-surface text-on-error-container border border-error rounded-xl px-xl py-md font-label text-label-md hover:bg-error-container disabled:opacity-60"
           >
-            Cambiar de módulo
-          </Link>
+            <span className="material-symbols-outlined text-xl text-error" aria-hidden="true">
+              logout
+            </span>
+            <span>{signingOut ? "Cerrando sesión…" : "Cerrar sesión"}</span>
+          </button>
         </section>
       </main>
 
       <MobileBottomNav items={crewNavItems("perfil")} ariaLabel="Navegación de cuadrilla" />
     </div>
+  );
+}
+
+export default function CuadrillaPerfilPage() {
+  return (
+    <RequireAuth allowedRoles={["crew", "admin"]} loginHref="/">
+      <CuadrillaPerfilContent />
+    </RequireAuth>
   );
 }

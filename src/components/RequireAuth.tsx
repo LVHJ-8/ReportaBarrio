@@ -8,7 +8,7 @@ import { useAuth } from "./AuthProvider";
 export function RequireAuth({
   children,
   allowedRoles,
-  loginHref = "/vecinos/iniciar-sesion",
+  loginHref = "/",
 }: {
   children: React.ReactNode;
   allowedRoles?: readonly UserRole[];

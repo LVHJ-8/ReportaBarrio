@@ -22,6 +22,34 @@ service cloud.firestore {
       return isSignedIn() && role() in ['crew', 'cuadrilla', 'admin', 'administrador'];
     }
 
+    function userCrewId() {
+      return isSignedIn() && request.auth.token.crewId != null
+        ? request.auth.token.crewId
+        : (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('crewId', null)
+            : null);
+    }
+
+    function isAssignedCrew(reportData) {
+      let crew = userCrewId();
+      return crew == null
+        || reportData.get('assignedCrewId', null) == crew
+        || reportData.get('crewId', null) == crew;
+    }
+
+    function validCrewUpdate() {
+      return request.resource.data.reporterId == resource.data.reporterId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'resolutionNotes',
+          'materials',
+          'afterImageUrl',
+          'afterPhotoUrl',
+          'updatedAt'
+        ])
+        && isAssignedCrew(resource.data);
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -39,8 +67,9 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
-        && request.resource.data.role == 'citizen';
+      allow create: if (isOwner(uid)
+          && request.resource.data.role in ['vecino', 'citizen'])
+        || isAdmin();
       allow update: if (isOwner(uid)
           && request.resource.data.role == resource.data.role)
         || isAdmin();
@@ -55,10 +84,8 @@ service cloud.firestore {
 
     match /reports/{reportId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && validInitialReport();
-      allow update: if isAdmin()
-        || (isCrew()
-          && request.resource.data.reporterId == resource.data.reporterId);
+      allow create: if isAdmin() || (isSignedIn() && validInitialReport());
+      allow update: if isAdmin() || (isCrew() && validCrewUpdate());
       allow delete: if isAdmin();
 
       match /timeline/{eventId} {

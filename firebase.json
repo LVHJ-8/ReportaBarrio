@@ -26,7 +26,11 @@
   },
   "auth": {
     "providers": {
-      "emailPassword": true
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "ReportaBarrio",
+        "supportEmail": "lucerohareth@gmail.com"
+      }
     }
   }
 }

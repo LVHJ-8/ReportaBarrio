@@ -362,7 +362,7 @@ function NuevoReporteContent() {
 
 export default function NuevoReportePage() {
   return (
-    <RequireAuth>
+    <RequireAuth allowedRoles={["citizen", "admin"]} loginHref="/">
       <NuevoReporteContent />
     </RequireAuth>
   );

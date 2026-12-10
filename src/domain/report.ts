@@ -123,6 +123,40 @@ export const CloseWorkInputSchema = z.object({
 
 export type CloseWorkInput = z.infer<typeof CloseWorkInputSchema>;
 
+export interface CrewOption {
+  id: string;
+  name: string;
+}
+
+export const CREW_OPTIONS: readonly CrewOption[] = [
+  { id: "norte", name: "Cuadrilla Norte" },
+  { id: "sur", name: "Cuadrilla Sur" },
+  { id: "alumbrado", name: "Cuadrilla Eléctrica" },
+  { id: "saneamiento", name: "Cuadrilla Saneamiento" },
+] as const;
+
+export function getCrewNameById(crewId: string | null | undefined): string {
+  if (!crewId) return "Sin asignar";
+  return CREW_OPTIONS.find((crew) => crew.id === crewId)?.name ?? crewId;
+}
+
+export function getCrewIdByName(crewName: string | null | undefined): string | null {
+  if (!crewName || crewName === "Sin asignar") return null;
+  const match = CREW_OPTIONS.find(
+    (crew) => crew.name.toLowerCase() === crewName.trim().toLowerCase() || crew.id === crewName.trim()
+  );
+  return match?.id ?? null;
+}
+
+export interface TimelineEventRecord {
+  id: string;
+  fromStatus: ReportStatus;
+  toStatus: ReportStatus;
+  actorName: string;
+  note: string;
+  createdAt: string;
+}
+
 export interface ReportRecord {
   id: string;
   code: string;
@@ -132,10 +166,14 @@ export interface ReportRecord {
   location: GeoLocation;
   reporterId: string;
   reporterName: string;
+  reporterPhone?: string;
+  reporterEmail?: string;
   priority: ReportPriority;
   status: ReportStatus;
   crewId: string | null;
+  assignedCrewId: string | null;
   crewName: string;
+  notes?: string;
   beforeImageUrl: string;
   afterImageUrl?: string;
   materials?: string[];

@@ -1,33 +1,151 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
+import { useAuth } from "@/components/AuthProvider";
 import { ReportTimeline } from "@/components/ReportTimeline";
+import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
-import type { ReportItem, ReportPriority, ReportStatus } from "@/lib/mockData";
+import {
+  CREW_OPTIONS,
+  REPORT_STATUSES,
+  type ReportPriority,
+  type ReportRecord,
+  type ReportStatus,
+} from "@/domain/report";
+import { subscribeReportById, updateReportByAdmin } from "@/lib/firebase/reportsRepository";
+import { findReportByIdOrSlug, mapMockItemToReportRecord } from "@/lib/mockData";
 
-export function AdminReportDetailClient({ report }: { report: ReportItem }) {
-  const photos = report.gallery.length > 0 ? report.gallery : [report.image];
-  const [mainImage, setMainImage] = useState(photos[0]);
-  const [status, setStatus] = useState<ReportStatus>(report.status);
-  const [crew, setCrew] = useState(
-    report.crew === "Sin asignar" ? "Cuadrilla Norte" : report.crew
+function AdminReportDetailBody({ id }: { id: string }) {
+  const { profile, user } = useAuth();
+  const staticFallback = findReportByIdOrSlug(id);
+  const [report, setReport] = useState<ReportRecord | null>(
+    staticFallback ? mapMockItemToReportRecord(staticFallback) : null
   );
-  const [priority, setPriority] = useState<ReportPriority>(report.priority);
-  const [notes, setNotes] = useState(report.notes);
+  const [loading, setLoading] = useState(!staticFallback);
+  const [mainImage, setMainImage] = useState<string>(
+    staticFallback ? staticFallback.gallery[0] ?? staticFallback.image : ""
+  );
+  const [status, setStatus] = useState<ReportStatus>(staticFallback?.status ?? "Recibido");
+  const [assignedCrewId, setAssignedCrewId] = useState<string>(
+    staticFallback ? mapMockItemToReportRecord(staticFallback).assignedCrewId ?? "" : ""
+  );
+  const [priority, setPriority] = useState<ReportPriority>(staticFallback?.priority ?? "Normal");
+  const [notes, setNotes] = useState<string>(staticFallback?.notes ?? "");
+  const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const initials = report.reporter
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+  useEffect(() => {
+    if (staticFallback) return;
 
-  function handleSave(e: FormEvent) {
+    const unsubscribe = subscribeReportById(
+      decodeURIComponent(id),
+      (record) => {
+        setReport(record);
+        setLoading(false);
+        if (record) {
+          setStatus(record.status);
+          setAssignedCrewId(record.assignedCrewId ?? "");
+          setPriority(record.priority);
+          setNotes(record.notes ?? "");
+          setMainImage((prev) => prev || record.beforeImageUrl || record.afterImageUrl || "");
+        }
+      },
+      (err) => {
+        setErrorMessage(err.message || "No se pudo cargar el reporte desde Firestore.");
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [id, staticFallback]);
+
+  async function handleSave(e: FormEvent) {
     e.preventDefault();
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2500);
+    if (!report) return;
+    setErrorMessage(null);
+
+    if (staticFallback) {
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateReportByAdmin({
+        reportId: report.id,
+        currentStatus: report.status,
+        nextStatus: status,
+        assignedCrewId: assignedCrewId || null,
+        priority,
+        notes,
+        actorName: profile?.name ?? user?.displayName ?? "Administrador",
+      });
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "No se pudieron guardar los cambios en Firestore."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full flex bg-background">
+        <AdminSidebar active="reportes" />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <AdminTopBar backHref="/admin/reportes" backLabel="Volver a Reportes" showBell={false} />
+          <main className="flex-1 flex flex-col items-center justify-center gap-md">
+            <div className="w-10 h-10 rounded-full border-4 border-primary-container border-t-primary animate-spin" />
+            <p className="font-body text-body-md text-on-surface-variant">Cargando reporte…</p>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div className="min-h-screen w-full flex bg-background">
+        <AdminSidebar active="reportes" />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <AdminTopBar backHref="/admin/reportes" backLabel="Volver a Reportes" showBell={false} />
+          <main className="flex-1 flex flex-col items-center justify-center p-2xl gap-lg text-center">
+            <h1 className="font-headline text-headline-md text-on-surface">
+              Reporte no encontrado
+            </h1>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {errorMessage ?? `No se encontró ningún reporte con el identificador «${id}».`}
+            </p>
+            <Link
+              href="/admin/reportes"
+              className="inline-flex items-center justify-center bg-primary text-on-primary rounded-xl px-xl py-md font-label text-label-md"
+            >
+              Volver al listado
+            </Link>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  const photos = [report.beforeImageUrl, report.afterImageUrl].filter(
+    (url): url is string => Boolean(url)
+  );
+  const currentPreview = mainImage || photos[0] || "";
+  const initials =
+    report.reporterName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "VC";
 
   return (
     <div className="min-h-screen w-full flex bg-background">
@@ -37,37 +155,55 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
         <AdminTopBar
           backHref="/admin/reportes"
           backLabel="Volver a Reportes"
-          badge={{ code: report.id, subtitle: "Reporte ciudadano" }}
+          badge={{ code: report.code, subtitle: "Reporte ciudadano" }}
           showBell={false}
         />
 
         <main className="flex-1 p-2xl max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
           <div className="lg:col-span-7 flex flex-col gap-xl">
             <section className="bg-surface border border-border rounded-md p-lg shadow-sm flex flex-col gap-md">
-              <div className="w-full h-72 rounded-md overflow-hidden bg-surface-subtle border border-border">
-                <img
-                  src={mainImage}
-                  alt={report.title}
-                  className="w-full h-full object-cover"
-                />
+              <div className="w-full h-72 rounded-md overflow-hidden bg-surface-subtle border border-border flex items-center justify-center">
+                {currentPreview ? (
+                  <img
+                    src={currentPreview}
+                    alt={report.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center gap-xs text-on-surface-variant">
+                    <span className="material-symbols-outlined text-4xl" aria-hidden="true">
+                      photo_camera
+                    </span>
+                    <span className="font-label text-label-md">Sin fotografía adjunta</span>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-md">
-                {photos.map((src, index) => {
-                  const selected = mainImage === src;
-                  return (
-                    <button
-                      key={`${src}-${index}`}
-                      type="button"
-                      onClick={() => setMainImage(src)}
-                      className={`w-20 h-16 rounded-sm overflow-hidden shrink-0 ${
-                        selected ? "border-2 border-primary" : "border border-border hover:border-primary"
-                      }`}
-                    >
-                      <img src={src} alt={`Foto ${index + 1}`} className="w-full h-full object-cover" />
-                    </button>
-                  );
-                })}
-              </div>
+
+              {photos.length > 0 && (
+                <div className="flex items-center gap-md">
+                  {photos.map((src, index) => {
+                    const selected = currentPreview === src;
+                    const label = index === 0 && report.beforeImageUrl === src ? "Antes" : "Después";
+                    return (
+                      <button
+                        key={`${label}-${index}`}
+                        type="button"
+                        onClick={() => setMainImage(src)}
+                        className={`relative w-24 h-16 rounded-sm overflow-hidden shrink-0 ${
+                          selected
+                            ? "border-2 border-primary"
+                            : "border border-border hover:border-primary"
+                        }`}
+                      >
+                        <img src={src} alt={label} className="w-full h-full object-cover" />
+                        <span className="absolute bottom-xs left-xs bg-surface/90 text-on-surface rounded-sm px-xs font-label text-label-sm">
+                          {label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             <section className="bg-surface border border-border rounded-md p-xl shadow-sm flex flex-col gap-md">
@@ -81,6 +217,22 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
               <p className="font-body text-body-lg text-on-surface text-pretty">
                 {report.description}
               </p>
+
+              {report.resolutionNotes && (
+                <div className="bg-success-container/60 border border-success/30 rounded-md p-md flex flex-col gap-xs">
+                  <span className="font-label text-label-md text-on-success-container">
+                    Nota de cierre de cuadrilla
+                  </span>
+                  <p className="font-body text-body-md text-on-success-container">
+                    {report.resolutionNotes}
+                  </p>
+                  {report.materials && report.materials.length > 0 && (
+                    <span className="font-label text-label-sm text-on-success-container">
+                      Materiales: {report.materials.join(", ")}
+                    </span>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="bg-surface border border-border rounded-md overflow-hidden shadow-sm flex flex-col">
@@ -115,17 +267,24 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
               </div>
               <div className="px-xl py-md flex items-center justify-between gap-md">
                 <span className="font-title text-title-md text-on-surface">
-                  {report.address}, {report.zone}
+                  {report.location.address}, {report.location.zone}
                 </span>
                 <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                  {report.lat.toFixed(4)}, {report.lng.toFixed(4)}
+                  {report.location.lat.toFixed(4)}, {report.location.lng.toFixed(4)}
                 </span>
               </div>
             </section>
 
             <ReportTimeline
               title="Historial de estados"
-              assignedLabel={`Asignado a ${crew}`}
+              currentStatus={status}
+              assignedLabel={
+                assignedCrewId
+                  ? `Asignado a ${
+                      CREW_OPTIONS.find((c) => c.id === assignedCrewId)?.name ?? assignedCrewId
+                    }`
+                  : "Pendiente de asignación"
+              }
               pendingBgClass="bg-surface"
             />
           </div>
@@ -133,6 +292,15 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
           <div className="lg:col-span-5 flex flex-col gap-xl">
             <section className="bg-surface border border-border rounded-md p-xl shadow-sm flex flex-col gap-lg">
               <h2 className="font-title text-title-lg text-on-surface">Gestión del reporte</h2>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="bg-error-container text-on-error-container border border-error/30 rounded-md px-md py-sm font-body text-body-md"
+                >
+                  {errorMessage}
+                </div>
+              )}
 
               <form className="flex flex-col gap-lg" onSubmit={handleSave}>
                 <label className="flex flex-col gap-xs">
@@ -142,26 +310,33 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
                     onChange={(e) => setStatus(e.target.value as ReportStatus)}
                     className="w-full bg-surface border border-border rounded-md px-md py-md font-body text-body-lg text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
-                    <option>Recibido</option>
-                    <option>En revisión</option>
-                    <option>Asignado</option>
-                    <option>En proceso</option>
-                    <option>Resuelto</option>
+                    {REPORT_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
                   </select>
                 </label>
 
                 <label className="flex flex-col gap-xs">
                   <span className="font-label text-label-md text-on-surface">Asignar cuadrilla</span>
                   <select
-                    value={crew}
-                    onChange={(e) => setCrew(e.target.value)}
+                    value={assignedCrewId}
+                    onChange={(e) => {
+                      const nextCrew = e.target.value;
+                      setAssignedCrewId(nextCrew);
+                      if (nextCrew && (status === "Recibido" || status === "En revisión")) {
+                        setStatus("Asignado");
+                      }
+                    }}
                     className="w-full bg-surface border border-border rounded-md px-md py-md font-body text-body-lg text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
-                    <option>Cuadrilla Norte</option>
-                    <option>Cuadrilla Sur</option>
-                    <option>Cuadrilla Eléctrica</option>
-                    <option>Cuadrilla Saneamiento</option>
-                    <option>Cuadrilla Centro</option>
+                    <option value="">Sin asignar</option>
+                    {CREW_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
 
@@ -201,16 +376,22 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
                     rows={3}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Indicaciones de materiales, acceso o prioridad..."
                     className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-md font-body text-body-lg text-pretty focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </label>
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-md shadow-sm hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change"
+                  disabled={saving}
+                  className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-md shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change"
                 >
                   <span className="font-label text-label-lg">
-                    {savedToast ? "Cambios guardados" : "Guardar cambios"}
+                    {saving
+                      ? "Guardando…"
+                      : savedToast
+                        ? "Cambios guardados en Firestore"
+                        : "Guardar cambios"}
                   </span>
                 </button>
               </form>
@@ -226,9 +407,11 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
                   <span className="font-label text-label-lg">{initials}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="font-title text-title-md text-on-surface">{report.reporter}</span>
+                  <span className="font-title text-title-md text-on-surface">
+                    {report.reporterName}
+                  </span>
                   <span className="font-body text-body-md text-on-surface-variant">
-                    Vecino verificado
+                    Vecino reportante
                   </span>
                 </div>
               </div>
@@ -242,7 +425,7 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
                     call
                   </span>
                   <span className="font-body text-body-md text-on-surface tabular-nums">
-                    {report.reporterPhone}
+                    {report.reporterPhone || "No registrado"}
                   </span>
                 </div>
                 <div className="flex items-center gap-sm">
@@ -253,7 +436,7 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
                     mail
                   </span>
                   <span className="font-body text-body-md text-on-surface">
-                    {report.reporterEmail}
+                    {report.reporterEmail || "No registrado"}
                   </span>
                 </div>
               </div>
@@ -262,5 +445,13 @@ export function AdminReportDetailClient({ report }: { report: ReportItem }) {
         </main>
       </div>
     </div>
+  );
+}
+
+export function AdminReportDetailClient({ id }: { id: string }) {
+  return (
+    <RequireAuth allowedRoles={["admin"]} loginHref="/admin/acceso">
+      <AdminReportDetailBody id={id} />
+    </RequireAuth>
   );
 }

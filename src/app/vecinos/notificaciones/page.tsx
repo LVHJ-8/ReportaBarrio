@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { citizenNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
+import { RequireAuth } from "@/components/RequireAuth";
 
 interface NotificationItem {
   id: string;
@@ -39,7 +40,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
-export default function NotificacionesPage() {
+function NotificacionesContent() {
   const [items, setItems] = useState(INITIAL_NOTIFICATIONS);
 
   function markAllRead() {
@@ -137,5 +138,13 @@ export default function NotificacionesPage() {
 
       <MobileBottomNav items={citizenNavItems("inicio")} />
     </div>
+  );
+}
+
+export default function NotificacionesPage() {
+  return (
+    <RequireAuth allowedRoles={["citizen", "admin"]} loginHref="/">
+      <NotificacionesContent />
+    </RequireAuth>
   );
 }

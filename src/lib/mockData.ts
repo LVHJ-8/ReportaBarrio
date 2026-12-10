@@ -1,4 +1,10 @@
-import type { ReportPriority, ReportStatus, ReportType } from "@/domain/report";
+import {
+  getCrewIdByName,
+  type ReportPriority,
+  type ReportRecord,
+  type ReportStatus,
+  type ReportType,
+} from "@/domain/report";
 
 export type { ReportPriority, ReportStatus, ReportType };
 
@@ -242,6 +248,37 @@ export function findReportByIdOrSlug(param: string): ReportItem | undefined {
   return ADMIN_REPORTS.find(
     (item) => item.slug === normalized || toReportSlug(item.id) === normalized
   );
+}
+
+/** Converts a static demo `ReportItem` into the canonical `ReportRecord` shape. */
+export function mapMockItemToReportRecord(item: ReportItem): ReportRecord {
+  const assignedCrewId = getCrewIdByName(item.crew);
+  return {
+    id: item.slug,
+    code: item.id,
+    title: item.title,
+    type: item.type,
+    description: item.description,
+    location: {
+      lat: item.lat,
+      lng: item.lng,
+      address: item.address,
+      zone: item.zone,
+    },
+    reporterId: "demo",
+    reporterName: item.reporter,
+    reporterPhone: item.reporterPhone,
+    reporterEmail: item.reporterEmail,
+    priority: item.priority,
+    status: item.status,
+    crewId: assignedCrewId,
+    assignedCrewId,
+    crewName: item.crew,
+    notes: item.notes,
+    beforeImageUrl: item.gallery[0] ?? item.image,
+    createdAt: item.date,
+    updatedAt: item.date,
+  };
 }
 
 export const CITIZEN_REPORTS: ReportItem[] = [

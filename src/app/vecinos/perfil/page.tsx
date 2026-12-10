@@ -38,7 +38,7 @@ function PerfilContent() {
     setSigningOut(true);
     try {
       await signOut();
-      router.replace("/vecinos/iniciar-sesion");
+      router.replace("/");
     } finally {
       setSigningOut(false);
     }
@@ -170,7 +170,7 @@ function PerfilContent() {
 
 export default function PerfilPage() {
   return (
-    <RequireAuth>
+    <RequireAuth allowedRoles={["citizen", "admin"]} loginHref="/">
       <PerfilContent />
     </RequireAuth>
   );

@@ -1,13 +1,113 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
+import { PasswordInput } from "@/components/PasswordInput";
+import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
-import { CREWS_DATA, toReportSlug, type CrewData } from "@/lib/mockData";
+import { CREW_OPTIONS, type ReportRecord, type UserProfile } from "@/domain/report";
+import {
+  createCrewAccountByAdmin,
+  getFirebaseAuthErrorMessage,
+  subscribeCrewAccounts,
+} from "@/lib/firebase/auth";
+import { subscribeAllReports } from "@/lib/firebase/reportsRepository";
+import { CREWS_DATA } from "@/lib/mockData";
 
-export default function AdminCuadrillasPage() {
-  const [selectedCrew, setSelectedCrew] = useState<CrewData>(CREWS_DATA[0]);
+function AdminCuadrillasContent() {
+  const [selectedCrewKey, setSelectedCrewKey] = useState<string>(CREWS_DATA[0].key);
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [crewAccounts, setCrewAccounts] = useState<UserProfile[]>([]);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newCrewId, setNewCrewId] = useState<string>(CREW_OPTIONS[0].id);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubReports = subscribeAllReports((items) => {
+      setReports(items);
+    });
+    const unsubAccounts = subscribeCrewAccounts((accounts) => {
+      setCrewAccounts(accounts);
+    });
+    return () => {
+      unsubReports();
+      unsubAccounts();
+    };
+  }, []);
+
+  const enrichedCrews = useMemo(() => {
+    return CREWS_DATA.map((crew) => {
+      const crewReports = reports.filter(
+        (r) => r.assignedCrewId === crew.key || r.crewName === crew.name
+      );
+      const assignedCount = crewReports.filter((r) => r.status !== "Resuelto").length;
+      const inProgressCount = crewReports.filter((r) => r.status === "En proceso").length;
+      const resolvedCount = crewReports.filter((r) => r.status === "Resuelto").length;
+      const firebaseAccounts = crewAccounts.filter((acc) => acc.crewId === crew.key);
+
+      return {
+        ...crew,
+        liveAssignedCount: assignedCount,
+        liveInProgressCount: inProgressCount,
+        liveResolvedCount: resolvedCount,
+        liveAssignments: crewReports.slice(0, 6),
+        firebaseAccounts,
+      };
+    });
+  }, [crewAccounts, reports]);
+
+  const selectedCrew =
+    enrichedCrews.find((c) => c.key === selectedCrewKey) ?? enrichedCrews[0];
+
+  const totalAssigned = enrichedCrews.reduce((acc, c) => acc + c.liveAssignedCount, 0);
+
+  async function handleCreateCrewAccount(e: FormEvent) {
+    e.preventDefault();
+    setCreateError(null);
+    setCreateSuccess(null);
+
+    if (newName.trim().length < 3) {
+      setCreateError("Ingresa el nombre del integrante o responsable (mínimo 3 caracteres).");
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setCreateError("La contraseña debe tener al menos 8 caracteres.");
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const created = await createCrewAccountByAdmin({
+        name: newName,
+        email: newEmail,
+        password: newPassword,
+        crewId: newCrewId,
+        phone: newPhone,
+      });
+
+      setCreateSuccess(
+        `Cuenta de cuadrilla creada: ${created.email} (rol: cuadrilla, equipo: ${created.crewId}).`
+      );
+      setNewName("");
+      setNewEmail("");
+      setNewPhone("");
+      setNewPassword("");
+      setSelectedCrewKey(newCrewId);
+    } catch (error) {
+      setCreateError(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
     <div className="min-h-screen w-full flex bg-background">
@@ -18,30 +118,172 @@ export default function AdminCuadrillasPage() {
 
         <div className="flex-1 flex min-w-0">
           <main className="flex-1 min-w-0 p-2xl flex flex-col gap-xl">
-            <div className="flex items-center justify-between gap-lg">
+            <div className="flex flex-wrap items-center justify-between gap-lg">
               <p className="font-body text-body-md text-on-surface-variant">
-                4 cuadrillas activas · 18 reportes asignados en turno
+                {enrichedCrews.length} cuadrillas activas · {totalAssigned} reportes asignados en turno
               </p>
 
-              <Link
-                href="/cuadrilla/asignaciones"
-                className="inline-flex items-center justify-center gap-xs bg-primary text-on-primary rounded-xl px-lg py-sm shadow-sm hover:opacity-95 transition-opacity duration-state-change shrink-0"
-              >
-                <span className="font-label text-label-lg">+ Nueva cuadrilla</span>
-              </Link>
+              <div className="flex items-center gap-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreateForm((prev) => !prev);
+                    setCreateError(null);
+                    setCreateSuccess(null);
+                  }}
+                  className="inline-flex items-center justify-center gap-xs bg-primary text-on-primary rounded-xl px-lg py-sm shadow-sm hover:opacity-95 transition-opacity duration-state-change shrink-0"
+                >
+                  <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                    person_add
+                  </span>
+                  <span className="font-label text-label-lg">
+                    {showCreateForm ? "Cerrar formulario" : "+ Crear cuenta cuadrilla"}
+                  </span>
+                </button>
+
+                <Link
+                  href="/cuadrilla/asignaciones"
+                  className="inline-flex items-center justify-center gap-xs bg-surface text-primary border border-border-strong rounded-xl px-lg py-sm hover:bg-primary-container transition-colors duration-state-change shrink-0"
+                >
+                  <span className="font-label text-label-md">Vista de cuadrilla</span>
+                </Link>
+              </div>
             </div>
+
+            {showCreateForm && (
+              <section
+                aria-label="Crear cuenta de cuadrilla"
+                className="bg-surface border border-border rounded-md p-xl shadow-sm flex flex-col gap-lg"
+              >
+                <div className="flex flex-col gap-xs">
+                  <h2 className="font-title text-title-lg text-on-surface">
+                    Nueva cuenta con rol Cuadrilla
+                  </h2>
+                  <p className="font-body text-body-md text-on-surface-variant">
+                    Se crea mediante instancia secundaria de Firebase Auth sin cerrar tu sesión de
+                    administrador.
+                  </p>
+                </div>
+
+                {createError && (
+                  <div
+                    role="alert"
+                    className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+                  >
+                    {createError}
+                  </div>
+                )}
+
+                {createSuccess && (
+                  <div
+                    role="status"
+                    className="bg-success-container text-on-success-container border border-success/30 rounded-md px-lg py-md font-body text-body-md"
+                  >
+                    {createSuccess}
+                  </div>
+                )}
+
+                <form
+                  className="grid grid-cols-1 md:grid-cols-2 gap-lg"
+                  onSubmit={handleCreateCrewAccount}
+                >
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-on-surface">
+                      Nombre completo
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="Luis Huamán"
+                      className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-on-surface">
+                      Correo operativo
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="cuadrilla.norte@municipalidad.gob.pe"
+                      className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-on-surface">
+                      Cuadrilla asignada
+                    </span>
+                    <select
+                      value={newCrewId}
+                      onChange={(e) => setNewCrewId(e.target.value)}
+                      className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    >
+                      {CREW_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-on-surface">
+                      Teléfono (opcional)
+                    </span>
+                    <input
+                      type="tel"
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="987 654 321"
+                      className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </label>
+
+                  <div className="md:col-span-2">
+                    <PasswordInput
+                      id="new-crew-password"
+                      label="Contraseña inicial (mín. 8 caracteres)"
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={setNewPassword}
+                      required
+                      minLength={8}
+                    />
+                  </div>
+
+                  <div className="md:col-span-2 flex justify-end gap-md">
+                    <button
+                      type="submit"
+                      disabled={creating}
+                      className="inline-flex items-center justify-center gap-xs bg-primary text-on-primary rounded-xl px-xl py-md shadow-sm hover:opacity-95 disabled:opacity-60"
+                    >
+                      <span className="font-label text-label-lg">
+                        {creating ? "Creando cuenta…" : "Guardar cuenta de cuadrilla"}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
 
             <section
               aria-label="Listado de cuadrillas"
               className="grid grid-cols-1 2xl:grid-cols-2 gap-lg items-stretch"
             >
-              {CREWS_DATA.map((crew) => {
+              {enrichedCrews.map((crew) => {
                 const isSelected = crew.key === selectedCrew.key;
                 return (
                   <button
                     key={crew.key}
                     type="button"
-                    onClick={() => setSelectedCrew(crew)}
+                    onClick={() => setSelectedCrewKey(crew.key)}
                     className={`text-left h-full bg-surface rounded-md p-xl flex flex-col justify-between gap-lg transition-colors duration-state-change ${
                       isSelected
                         ? "border-2 border-primary shadow-md"
@@ -82,7 +324,9 @@ export default function AdminCuadrillasPage() {
                           ))}
                         </div>
                         <span className="font-body text-body-md text-on-surface-variant">
-                          {crew.members.length} integrantes
+                          {crew.firebaseAccounts.length > 0
+                            ? `${crew.firebaseAccounts.length} cuentas activas`
+                            : `${crew.members.length} integrantes`}
                         </span>
                       </div>
                     </div>
@@ -91,7 +335,7 @@ export default function AdminCuadrillasPage() {
                       <div className="bg-surface-subtle rounded-sm p-sm flex flex-col gap-xs">
                         <span className="font-label text-label-sm text-on-surface">Asignados</span>
                         <span className="font-title text-title-lg text-on-surface tabular-nums">
-                          {crew.assignedCount}
+                          {crew.liveAssignedCount}
                         </span>
                       </div>
                       <div className="bg-accent-container rounded-sm p-sm flex flex-col gap-xs">
@@ -99,15 +343,15 @@ export default function AdminCuadrillasPage() {
                           En proceso
                         </span>
                         <span className="font-title text-title-lg text-on-accent-container tabular-nums">
-                          {crew.inProgressCount}
+                          {crew.liveInProgressCount}
                         </span>
                       </div>
                       <div className="bg-success-container rounded-sm p-sm flex flex-col gap-xs">
                         <span className="font-label text-label-sm text-on-success-container">
-                          Resueltos este mes
+                          Resueltos
                         </span>
                         <span className="font-title text-title-lg text-on-success-container tabular-nums">
-                          {crew.resolvedMonthCount}
+                          {crew.liveResolvedCount}
                         </span>
                       </div>
                     </div>
@@ -136,15 +380,31 @@ export default function AdminCuadrillasPage() {
               <p className="font-body text-body-md text-on-surface-variant">{selectedCrew.zone}</p>
             </div>
 
-            <section className="flex flex-col gap-md">
-              <div className="flex items-center justify-between">
+            {selectedCrew.firebaseAccounts.length > 0 && (
+              <section className="flex flex-col gap-sm">
                 <h3 className="font-title text-title-md text-on-surface">
-                  Integrantes ({selectedCrew.members.length})
+                  Cuentas registradas ({selectedCrew.firebaseAccounts.length})
                 </h3>
-                <button type="button" className="text-primary hover:underline">
-                  <span className="font-label text-label-md">Editar equipo</span>
-                </button>
-              </div>
+                <ul className="flex flex-col gap-xs">
+                  {selectedCrew.firebaseAccounts.map((acc) => (
+                    <li
+                      key={acc.uid}
+                      className="p-sm rounded-sm bg-primary-container/50 border border-border flex flex-col"
+                    >
+                      <span className="font-label text-label-md text-on-surface">{acc.name}</span>
+                      <span className="font-body text-body-md text-on-surface-variant">
+                        {acc.email}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <section className="flex flex-col gap-md">
+              <h3 className="font-title text-title-md text-on-surface">
+                Integrantes ({selectedCrew.members.length})
+              </h3>
 
               <ul className="flex flex-col gap-sm">
                 {selectedCrew.members.map((member) => (
@@ -165,12 +425,6 @@ export default function AdminCuadrillasPage() {
                         <span className="font-body text-body-md text-on-surface">{member.role}</span>
                       </div>
                     </div>
-                    <span
-                      className="material-symbols-outlined text-lg text-on-surface"
-                      aria-hidden="true"
-                    >
-                      call
-                    </span>
                   </li>
                 ))}
               </ul>
@@ -179,37 +433,51 @@ export default function AdminCuadrillasPage() {
             <section className="flex flex-col gap-md flex-1">
               <div className="flex items-center justify-between">
                 <h3 className="font-title text-title-md text-on-surface">
-                  Asignaciones actuales ({selectedCrew.assignedCount})
+                  Asignaciones actuales ({selectedCrew.liveAssignments.length})
                 </h3>
                 <Link href="/admin/reportes" className="text-primary hover:underline">
                   <span className="font-label text-label-md">Ver todas</span>
                 </Link>
               </div>
 
-              <div className="flex flex-col gap-sm">
-                {selectedCrew.assignments.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/admin/reportes/${toReportSlug(item.id)}`}
-                    className="p-md rounded-md border border-border hover:bg-surface-subtle flex flex-col gap-xs transition-colors duration-state-change"
-                  >
-                    <div className="flex items-center justify-between gap-sm">
-                      <span className="font-mono text-mono-sm text-on-surface-variant">
-                        {item.id}
+              {selectedCrew.liveAssignments.length === 0 ? (
+                <p className="font-body text-body-md text-on-surface-variant">
+                  Sin reportes asignados en Firestore todavía.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-sm">
+                  {selectedCrew.liveAssignments.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/admin/reportes/${item.id}`}
+                      className="p-md rounded-md border border-border hover:bg-surface-subtle flex flex-col gap-xs transition-colors duration-state-change"
+                    >
+                      <div className="flex items-center justify-between gap-sm">
+                        <span className="font-mono text-mono-sm text-on-surface-variant">
+                          {item.code}
+                        </span>
+                        <StatusChip status={item.status} padding="sm" />
+                      </div>
+                      <span className="font-label text-label-md text-on-surface">{item.title}</span>
+                      <span className="font-body text-body-md text-on-surface-variant">
+                        {item.location.address}
                       </span>
-                      <StatusChip status={item.status} padding="sm" />
-                    </div>
-                    <span className="font-label text-label-md text-on-surface">{item.title}</span>
-                    <span className="font-body text-body-md text-on-surface-variant">
-                      {item.addr}
-                    </span>
-                  </Link>
-                ))}
-              </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </section>
           </aside>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AdminCuadrillasPage() {
+  return (
+    <RequireAuth allowedRoles={["admin"]} loginHref="/admin/acceso">
+      <AdminCuadrillasContent />
+    </RequireAuth>
   );
 }

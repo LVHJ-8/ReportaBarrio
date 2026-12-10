@@ -18,10 +18,14 @@ import {
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import {
   canTransitionStatus,
+  CloseWorkInputSchema,
   CreateReportInputSchema,
+  getCrewNameById,
   type CreateReportInput,
+  type ReportPriority,
   type ReportRecord,
   type ReportStatus,
+  type TimelineEventRecord,
 } from "@/domain/report";
 import { compressImageToDataUrl } from "@/lib/imageCompression";
 import { getFirebaseStorage, getFirestoreDb } from "./config";
@@ -39,6 +43,27 @@ function formatTimestamp(value: unknown): string {
 }
 
 function mapDocToReport(id: string, data: DocumentData): ReportRecord {
+  const assignedCrewId =
+    typeof data.assignedCrewId === "string"
+      ? data.assignedCrewId
+      : typeof data.crewId === "string"
+        ? data.crewId
+        : null;
+
+  const beforeImageUrl =
+    typeof data.beforeImageUrl === "string" && data.beforeImageUrl
+      ? data.beforeImageUrl
+      : typeof data.beforePhotoUrl === "string"
+        ? data.beforePhotoUrl
+        : "";
+
+  const afterImageUrl =
+    typeof data.afterImageUrl === "string" && data.afterImageUrl
+      ? data.afterImageUrl
+      : typeof data.afterPhotoUrl === "string" && data.afterPhotoUrl
+        ? data.afterPhotoUrl
+        : undefined;
+
   return {
     id,
     code: typeof data.code === "string" ? data.code : `#RB-${id.slice(0, 6).toUpperCase()}`,
@@ -48,17 +73,19 @@ function mapDocToReport(id: string, data: DocumentData): ReportRecord {
     location: data.location ?? { lat: -12.0825, lng: -77.0355, address: "", zone: "Lince" },
     reporterId: String(data.reporterId ?? ""),
     reporterName: String(data.reporterName ?? "Vecino"),
+    reporterPhone: typeof data.reporterPhone === "string" ? data.reporterPhone : undefined,
+    reporterEmail: typeof data.reporterEmail === "string" ? data.reporterEmail : undefined,
     priority: data.priority ?? "Normal",
     status: data.status ?? "Recibido",
-    crewId:
-      typeof data.assignedCrewId === "string"
-        ? data.assignedCrewId
-        : typeof data.crewId === "string"
-          ? data.crewId
-          : null,
-    crewName: String(data.crewName ?? "Sin asignar"),
-    beforeImageUrl: String(data.beforeImageUrl ?? ""),
-    afterImageUrl: typeof data.afterImageUrl === "string" ? data.afterImageUrl : undefined,
+    crewId: assignedCrewId,
+    assignedCrewId,
+    crewName:
+      typeof data.crewName === "string" && data.crewName
+        ? data.crewName
+        : getCrewNameById(assignedCrewId),
+    notes: typeof data.notes === "string" ? data.notes : undefined,
+    beforeImageUrl,
+    afterImageUrl,
     materials: Array.isArray(data.materials) ? data.materials.map(String) : undefined,
     resolutionNotes: typeof data.resolutionNotes === "string" ? data.resolutionNotes : undefined,
     createdAt: formatTimestamp(data.createdAt),
@@ -91,6 +118,18 @@ export function subscribeAllReports(
   return subscribeQuery([orderBy("createdAt", "desc")], onData, onError);
 }
 
+export function subscribeReportsByStatus(
+  status: ReportStatus,
+  onData: (reports: ReportRecord[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  return subscribeQuery(
+    [where("status", "==", status), orderBy("createdAt", "desc")],
+    onData,
+    onError
+  );
+}
+
 export function subscribeReportsByReporter(
   reporterId: string,
   onData: (reports: ReportRecord[]) => void,
@@ -109,7 +148,7 @@ export function subscribeReportsByCrew(
   onError?: (error: Error) => void
 ): Unsubscribe {
   return subscribeQuery(
-    [where("crewId", "==", crewId), orderBy("createdAt", "desc")],
+    [where("assignedCrewId", "==", crewId), orderBy("createdAt", "desc")],
     onData,
     onError
   );
@@ -135,16 +174,76 @@ export function subscribeReportById(
   );
 }
 
+export function subscribeReportTimeline(
+  reportId: string,
+  onData: (events: TimelineEventRecord[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(getFirestoreDb(), REPORTS_COLLECTION, reportId, "timeline"),
+    orderBy("createdAt", "asc")
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((item) => {
+        const d = item.data();
+        return {
+          id: item.id,
+          fromStatus: (d.fromStatus ?? "Recibido") as ReportStatus,
+          toStatus: (d.toStatus ?? "Recibido") as ReportStatus,
+          actorName: String(d.actorName ?? "Sistema"),
+          note: String(d.note ?? ""),
+          createdAt: formatTimestamp(d.createdAt),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      onError?.(error);
+    }
+  );
+}
+
 export async function getReportById(reportId: string): Promise<ReportRecord | null> {
   const snap = await getDoc(doc(getFirestoreDb(), REPORTS_COLLECTION, reportId));
   if (!snap.exists()) return null;
   return mapDocToReport(snap.id, snap.data());
 }
 
+async function uploadImageWithHybridFallback(params: {
+  reportId: string;
+  stage: "before" | "after";
+  imageFile: File;
+}): Promise<{ url: string; uploadedToStorage: boolean; warning?: string }> {
+  try {
+    const url = await uploadReportImage({
+      reportId: params.reportId,
+      stage: params.stage,
+      file: params.imageFile,
+      filename: params.imageFile.name || `${params.stage}-photo.jpg`,
+      contentType: params.imageFile.type || "image/jpeg",
+    });
+    return { url, uploadedToStorage: true };
+  } catch {
+    const compactFallback = await compressImageToDataUrl(params.imageFile);
+    if (compactFallback) {
+      return { url: compactFallback, uploadedToStorage: false };
+    }
+    return {
+      url: "",
+      uploadedToStorage: false,
+      warning:
+        "El reporte se guardó en Firestore, pero no se pudo subir ni comprimir la imagen.",
+    };
+  }
+}
+
 export async function createReport(
   input: CreateReportInput,
-  reporter: { uid: string; name: string },
-  imageFile?: File | null
+  reporter: { uid: string; name: string; phone?: string; email?: string },
+  imageFile?: File | null,
+  options?: { assignedCrewId?: string | null; status?: ReportStatus }
 ): Promise<{ id: string; photoUploaded: boolean; photoWarning?: string }> {
   const parsed = CreateReportInputSchema.parse(input);
   const db = getFirestoreDb();
@@ -155,42 +254,157 @@ export async function createReport(
   let photoWarning: string | undefined;
 
   if (imageFile) {
-    try {
-      beforeImageUrl = await uploadReportImage({
-        reportId: reportRef.id,
-        stage: "before",
-        file: imageFile,
-        filename: imageFile.name || "report-photo.jpg",
-        contentType: imageFile.type || "image/jpeg",
-      });
-      photoUploaded = true;
-    } catch {
-      const compactFallback = await compressImageToDataUrl(imageFile);
-      if (compactFallback) {
-        beforeImageUrl = compactFallback;
-        photoUploaded = true;
-      } else {
-        photoWarning =
-          "El reporte se guardó en Firestore, pero no se pudo subir la imagen a Firebase Storage.";
-      }
-    }
+    const uploadResult = await uploadImageWithHybridFallback({
+      reportId: reportRef.id,
+      stage: "before",
+      imageFile,
+    });
+    beforeImageUrl = uploadResult.url;
+    photoUploaded = Boolean(uploadResult.url);
+    photoWarning = uploadResult.warning;
   }
+
+  const assignedCrewId = options?.assignedCrewId ?? null;
+  const crewName = getCrewNameById(assignedCrewId);
+  const status: ReportStatus =
+    options?.status ?? (assignedCrewId ? "Asignado" : "Recibido");
 
   await setDoc(reportRef, {
     ...parsed,
     code: `#RB-${reportRef.id.slice(0, 6).toUpperCase()}`,
     reporterId: reporter.uid,
     reporterName: reporter.name,
-    status: "Recibido" satisfies ReportStatus,
-    crewId: null,
-    assignedCrewId: null,
-    crewName: "Sin asignar",
+    reporterPhone: reporter.phone ?? "",
+    reporterEmail: reporter.email ?? "",
+    status,
+    crewId: assignedCrewId,
+    assignedCrewId,
+    crewName,
+    notes: "",
     beforeImageUrl,
+    beforePhotoUrl: beforeImageUrl,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
 
   return { id: reportRef.id, photoUploaded, photoWarning };
+}
+
+export async function updateReportByAdmin(params: {
+  reportId: string;
+  currentStatus: ReportStatus;
+  nextStatus: ReportStatus;
+  assignedCrewId: string | null;
+  priority: ReportPriority;
+  notes: string;
+  actorName: string;
+}): Promise<void> {
+  const db = getFirestoreDb();
+  const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
+  const crewName = getCrewNameById(params.assignedCrewId);
+
+  await updateDoc(reportRef, {
+    status: params.nextStatus,
+    crewId: params.assignedCrewId,
+    assignedCrewId: params.assignedCrewId,
+    crewName,
+    priority: params.priority,
+    notes: params.notes.trim(),
+    updatedAt: serverTimestamp(),
+  });
+
+  if (params.currentStatus !== params.nextStatus || params.notes.trim()) {
+    await addDoc(collection(reportRef, "timeline"), {
+      fromStatus: params.currentStatus,
+      toStatus: params.nextStatus,
+      actorName: params.actorName,
+      note: params.notes.trim() || `Asignado a ${crewName}`,
+      createdAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function startCrewWork(params: {
+  reportId: string;
+  currentStatus: ReportStatus;
+  actorName: string;
+}): Promise<void> {
+  if (params.currentStatus === "En proceso" || params.currentStatus === "Resuelto") {
+    return;
+  }
+
+  const db = getFirestoreDb();
+  const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
+
+  await updateDoc(reportRef, {
+    status: "En proceso" satisfies ReportStatus,
+    updatedAt: serverTimestamp(),
+  });
+
+  await addDoc(collection(reportRef, "timeline"), {
+    fromStatus: params.currentStatus,
+    toStatus: "En proceso" satisfies ReportStatus,
+    actorName: params.actorName,
+    note: "Cuadrilla inició trabajos en campo.",
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function closeCrewWork(params: {
+  reportId: string;
+  currentStatus: ReportStatus;
+  materials: string[];
+  resolutionNotes: string;
+  actorName: string;
+  afterImageFile?: File | null;
+}): Promise<{ photoUrl: string; photoWarning?: string }> {
+  let afterImageUrl = "";
+  let photoWarning: string | undefined;
+
+  if (params.afterImageFile) {
+    const uploadResult = await uploadImageWithHybridFallback({
+      reportId: params.reportId,
+      stage: "after",
+      imageFile: params.afterImageFile,
+    });
+    afterImageUrl = uploadResult.url;
+    photoWarning = uploadResult.warning;
+  }
+
+  const validation = CloseWorkInputSchema.safeParse({
+    reportId: params.reportId,
+    afterImageUrl: afterImageUrl || "https://reportabarrio.local/sin-foto",
+    materials: params.materials,
+    resolutionNotes: params.resolutionNotes,
+  });
+
+  if (!validation.success) {
+    throw new Error(
+      validation.error.issues[0]?.message ?? "Completa los datos de cierre."
+    );
+  }
+
+  const db = getFirestoreDb();
+  const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
+
+  await updateDoc(reportRef, {
+    status: "Resuelto" satisfies ReportStatus,
+    materials: validation.data.materials,
+    resolutionNotes: validation.data.resolutionNotes,
+    afterImageUrl,
+    afterPhotoUrl: afterImageUrl,
+    updatedAt: serverTimestamp(),
+  });
+
+  await addDoc(collection(reportRef, "timeline"), {
+    fromStatus: params.currentStatus,
+    toStatus: "Resuelto" satisfies ReportStatus,
+    actorName: params.actorName,
+    note: validation.data.resolutionNotes,
+    createdAt: serverTimestamp(),
+  });
+
+  return { photoUrl: afterImageUrl, photoWarning };
 }
 
 export async function transitionReportStatus(params: {

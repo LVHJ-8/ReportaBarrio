@@ -4,6 +4,8 @@ import {
   CloseWorkInputSchema,
   computeReportStats,
   CreateReportInputSchema,
+  getCrewIdByName,
+  getCrewNameById,
   getHomeRouteForRole,
   getRoleLabel,
   normalizeUserRole,
@@ -92,5 +94,10 @@ describe("domain report rules", () => {
     expect(getRoleLabel("citizen")).toBe("Vecino");
     expect(getRoleLabel("crew")).toBe("Cuadrilla");
     expect(getRoleLabel("admin")).toBe("Administrador");
+
+    expect(getCrewNameById("norte")).toBe("Cuadrilla Norte");
+    expect(getCrewNameById(null)).toBe("Sin asignar");
+    expect(getCrewIdByName("Cuadrilla Eléctrica")).toBe("alumbrado");
+    expect(getCrewIdByName("Sin asignar")).toBeNull();
   });
 });

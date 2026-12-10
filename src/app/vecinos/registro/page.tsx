@@ -4,9 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { GoogleAuthButton } from "@/components/GoogleAuthButton";
 import { PasswordInput } from "@/components/PasswordInput";
 import { getHomeRouteForRole } from "@/domain/report";
-import { getFirebaseAuthErrorMessage, registerCitizen } from "@/lib/firebase/auth";
+import {
+  getFirebaseAuthErrorMessage,
+  registerCitizen,
+  signInWithGoogle,
+} from "@/lib/firebase/auth";
 
 export default function RegistroPage() {
   const router = useRouter();
@@ -18,6 +23,7 @@ export default function RegistroPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,6 +78,25 @@ export default function RegistroPage() {
     }
   }
 
+  async function handleGoogleRegister() {
+    setErrorMessage(null);
+    if (!configured) {
+      setErrorMessage("Firebase no está configurado en .env.local.");
+      return;
+    }
+
+    setGoogleSubmitting(true);
+    try {
+      const { profile } = await signInWithGoogle();
+      await refreshProfile();
+      router.replace(getHomeRouteForRole(profile.role));
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
+
   return (
     <div className="min-h-screen w-full bg-surface">
       <div className="min-h-screen w-full bg-surface flex flex-col justify-between px-xl py-xl max-w-md mx-auto">
@@ -79,7 +104,7 @@ export default function RegistroPage() {
           <header className="flex flex-col gap-lg">
             <div>
               <Link
-                href="/vecinos/iniciar-sesion"
+                href="/"
                 aria-label="Volver a iniciar sesión"
                 className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface text-on-surface border border-border hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
               >
@@ -94,7 +119,7 @@ export default function RegistroPage() {
             </h1>
           </header>
 
-          <main>
+          <main className="flex flex-col gap-lg">
             <form className="flex flex-col gap-lg" onSubmit={handleSubmit}>
               {errorMessage && (
                 <div
@@ -181,7 +206,7 @@ export default function RegistroPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || googleSubmitting}
                 className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change ease-state-change"
               >
                 <span className="font-label text-label-lg">
@@ -189,6 +214,19 @@ export default function RegistroPage() {
                 </span>
               </button>
             </form>
+
+            <div className="flex items-center gap-md" role="separator" aria-label="o">
+              <div className="flex-1 h-px bg-border" />
+              <span className="font-body text-body-md text-on-surface-variant">o</span>
+              <div className="flex-1 h-px bg-border" />
+            </div>
+
+            <GoogleAuthButton
+              label="Registrarse con Google"
+              loading={googleSubmitting}
+              disabled={submitting}
+              onClick={handleGoogleRegister}
+            />
           </main>
         </div>
 
@@ -196,7 +234,7 @@ export default function RegistroPage() {
           <p className="font-body text-body-md text-on-surface-variant">
             ¿Ya tienes cuenta?{" "}
             <Link
-              href="/vecinos/iniciar-sesion"
+              href="/"
               className="font-label text-label-md text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
             >
               Inicia sesión
