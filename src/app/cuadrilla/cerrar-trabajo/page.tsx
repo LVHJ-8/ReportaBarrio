@@ -105,6 +105,9 @@ function CerrarTrabajoContent() {
         resolutionNotes: comment,
         actorName: profile?.name ?? user?.displayName ?? report.crewName,
         afterImageFile: afterPhotoFile,
+        reporterId: report.reporterId,
+        reportCode: report.code,
+        reportTitle: report.title,
       });
       router.replace("/cuadrilla/asignaciones");
     } catch (error) {

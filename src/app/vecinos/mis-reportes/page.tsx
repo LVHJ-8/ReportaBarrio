@@ -7,6 +7,7 @@ import { citizenNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
 import type { ReportRecord, ReportStatus } from "@/domain/report";
+import { subscribeNotifications } from "@/lib/firebase/notificationsRepository";
 import { subscribeReportsByReporter } from "@/lib/firebase/reportsRepository";
 
 const FILTERS: Array<{ label: string; value: "todos" | ReportStatus }> = [
@@ -33,6 +34,7 @@ function MisReportesContent() {
   const { user, signOut } = useAuth();
   const [activeFilter, setActiveFilter] = useState<"todos" | ReportStatus>("todos");
   const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loadingReports, setLoadingReports] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -41,7 +43,7 @@ function MisReportesContent() {
     setLoadingReports(true);
     setErrorMessage(null);
 
-    const unsubscribe = subscribeReportsByReporter(
+    const unsubReports = subscribeReportsByReporter(
       user.uid,
       (items) => {
         setReports(items);
@@ -53,7 +55,14 @@ function MisReportesContent() {
       }
     );
 
-    return () => unsubscribe();
+    const unsubNotifications = subscribeNotifications(user.uid, (items) => {
+      setUnreadNotifications(items.filter((item) => !item.read).length);
+    });
+
+    return () => {
+      unsubReports();
+      unsubNotifications();
+    };
   }, [user]);
 
   const visibleReports =
@@ -70,6 +79,21 @@ function MisReportesContent() {
             <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
               {visibleReports.length} reportes
             </span>
+            <Link
+              href="/vecinos/notificaciones"
+              aria-label="Ver notificaciones"
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-on-surface hover:bg-surface-subtle transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                notifications
+              </span>
+              {unreadNotifications > 0 && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent"
+                  aria-hidden="true"
+                />
+              )}
+            </Link>
             <button
               type="button"
               onClick={() => void signOut()}

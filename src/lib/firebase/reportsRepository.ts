@@ -29,6 +29,7 @@ import {
 } from "@/domain/report";
 import { compressImageToDataUrl } from "@/lib/imageCompression";
 import { getFirebaseStorage, getFirestoreDb } from "./config";
+import { createStatusNotification } from "./notificationsRepository";
 
 const REPORTS_COLLECTION = "reports";
 
@@ -290,6 +291,29 @@ export async function createReport(
   return { id: reportRef.id, photoUploaded, photoWarning };
 }
 
+async function notifyReporterSafely(params: {
+  reporterId?: string;
+  reportId: string;
+  reportCode?: string;
+  reportTitle?: string;
+  nextStatus: ReportStatus;
+  crewName?: string;
+}): Promise<void> {
+  if (!params.reporterId || !params.reportTitle) return;
+  try {
+    await createStatusNotification({
+      targetUid: params.reporterId,
+      reportId: params.reportId,
+      reportCode: params.reportCode,
+      reportTitle: params.reportTitle,
+      nextStatus: params.nextStatus,
+      crewName: params.crewName,
+    });
+  } catch {
+    // Non-blocking: notification failure must not fail the core report state update.
+  }
+}
+
 export async function updateReportByAdmin(params: {
   reportId: string;
   currentStatus: ReportStatus;
@@ -298,6 +322,9 @@ export async function updateReportByAdmin(params: {
   priority: ReportPriority;
   notes: string;
   actorName: string;
+  reporterId?: string;
+  reportCode?: string;
+  reportTitle?: string;
 }): Promise<void> {
   const db = getFirestoreDb();
   const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
@@ -322,12 +349,26 @@ export async function updateReportByAdmin(params: {
       createdAt: serverTimestamp(),
     });
   }
+
+  if (params.currentStatus !== params.nextStatus) {
+    await notifyReporterSafely({
+      reporterId: params.reporterId,
+      reportId: params.reportId,
+      reportCode: params.reportCode,
+      reportTitle: params.reportTitle,
+      nextStatus: params.nextStatus,
+      crewName,
+    });
+  }
 }
 
 export async function startCrewWork(params: {
   reportId: string;
   currentStatus: ReportStatus;
   actorName: string;
+  reporterId?: string;
+  reportCode?: string;
+  reportTitle?: string;
 }): Promise<void> {
   if (params.currentStatus === "En proceso" || params.currentStatus === "Resuelto") {
     return;
@@ -348,6 +389,14 @@ export async function startCrewWork(params: {
     note: "Cuadrilla inició trabajos en campo.",
     createdAt: serverTimestamp(),
   });
+
+  await notifyReporterSafely({
+    reporterId: params.reporterId,
+    reportId: params.reportId,
+    reportCode: params.reportCode,
+    reportTitle: params.reportTitle,
+    nextStatus: "En proceso",
+  });
 }
 
 export async function closeCrewWork(params: {
@@ -357,6 +406,9 @@ export async function closeCrewWork(params: {
   resolutionNotes: string;
   actorName: string;
   afterImageFile?: File | null;
+  reporterId?: string;
+  reportCode?: string;
+  reportTitle?: string;
 }): Promise<{ photoUrl: string; photoWarning?: string }> {
   let afterImageUrl = "";
   let photoWarning: string | undefined;
@@ -404,6 +456,14 @@ export async function closeCrewWork(params: {
     createdAt: serverTimestamp(),
   });
 
+  await notifyReporterSafely({
+    reporterId: params.reporterId,
+    reportId: params.reportId,
+    reportCode: params.reportCode,
+    reportTitle: params.reportTitle,
+    nextStatus: "Resuelto",
+  });
+
   return { photoUrl: afterImageUrl, photoWarning };
 }
 
@@ -413,6 +473,9 @@ export async function transitionReportStatus(params: {
   nextStatus: ReportStatus;
   actorName: string;
   note?: string;
+  reporterId?: string;
+  reportCode?: string;
+  reportTitle?: string;
 }): Promise<void> {
   if (!canTransitionStatus(params.currentStatus, params.nextStatus)) {
     throw new Error(
@@ -435,6 +498,16 @@ export async function transitionReportStatus(params: {
     note: params.note ?? "",
     createdAt: serverTimestamp(),
   });
+
+  if (params.currentStatus !== params.nextStatus) {
+    await notifyReporterSafely({
+      reporterId: params.reporterId,
+      reportId: params.reportId,
+      reportCode: params.reportCode,
+      reportTitle: params.reportTitle,
+      nextStatus: params.nextStatus,
+    });
+  }
 }
 
 export async function uploadReportImage(params: {

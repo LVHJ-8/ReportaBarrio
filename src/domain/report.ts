@@ -157,6 +157,18 @@ export interface TimelineEventRecord {
   createdAt: string;
 }
 
+export interface NotificationRecord {
+  id: string;
+  userId: string;
+  reportId: string;
+  reportCode: string;
+  title: string;
+  message: string;
+  status: ReportStatus;
+  read: boolean;
+  createdAt: string;
+}
+
 export interface ReportRecord {
   id: string;
   code: string;
