@@ -2,16 +2,61 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { BrandLogo } from "@/components/BrandLogo";
 import { PasswordInput } from "@/components/PasswordInput";
+import { getHomeRouteForRole } from "@/domain/report";
+import {
+  getFirebaseAuthErrorMessage,
+  resolveUserSessionProfile,
+  signInWithEmail,
+  signOutUser,
+} from "@/lib/firebase/auth";
 
 export default function AdminAccesoPage() {
   const router = useRouter();
+  const { user, role, loading, configured, refreshProfile } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  function handleSubmit(e: FormEvent) {
+  useEffect(() => {
+    if (!loading && user && role === "admin") {
+      router.replace("/admin/dashboard");
+    }
+  }, [loading, role, router, user]);
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    router.push("/admin/dashboard");
+    setErrorMessage(null);
+
+    if (!configured) {
+      setErrorMessage("Firebase no está configurado en .env.local.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const signedUser = await signInWithEmail(email, password);
+      const profile = await resolveUserSessionProfile(signedUser);
+      await refreshProfile();
+
+      if (profile.role !== "admin") {
+        await signOutUser();
+        setErrorMessage(
+          `Esta cuenta tiene rol "${profile.role}". Se requiere rol administrador.`
+        );
+        return;
+      }
+
+      router.replace(getHomeRouteForRole(profile.role));
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -106,19 +151,38 @@ export default function AdminAccesoPage() {
           </header>
 
           <form className="flex flex-col gap-lg" onSubmit={handleSubmit}>
+            {errorMessage && (
+              <div
+                role="alert"
+                className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+              >
+                {errorMessage}
+              </div>
+            )}
+
             <label className="flex flex-col gap-xs">
               <span className="font-label text-label-md text-on-surface">Correo institucional</span>
               <input
                 type="email"
                 inputMode="email"
                 autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="nombre@municipalidad.gob.pe"
                 className="w-full bg-surface text-on-surface placeholder:text-on-surface-variant border border-border rounded-md px-lg py-md font-body text-body-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change"
               />
             </label>
 
             <div className="flex flex-col gap-xs">
-              <PasswordInput id="admin-password" label="Contraseña" autoComplete="current-password" />
+              <PasswordInput
+                id="admin-password"
+                label="Contraseña"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+                required
+              />
               <div className="flex justify-end pt-xs">
                 <a
                   href="#recuperar"
@@ -131,9 +195,12 @@ export default function AdminAccesoPage() {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change"
+              disabled={submitting}
+              className="w-full inline-flex items-center justify-center gap-sm bg-primary text-on-primary rounded-xl px-xl py-lg shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-transform duration-state-change"
             >
-              <span className="font-label text-label-lg">Ingresar</span>
+              <span className="font-label text-label-lg">
+                {submitting ? "Verificando…" : "Ingresar"}
+              </span>
             </button>
           </form>
         </div>

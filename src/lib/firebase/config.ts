@@ -74,6 +74,7 @@ export function getFirestoreDb(): Firestore {
 
 export function getFirebaseStorage(): FirebaseStorage {
   const storage = getStorage(getFirebaseApp());
+  storage.maxUploadRetryTime = 10000;
   connectEmulatorsIfEnabled(null, null, storage);
   return storage;
 }

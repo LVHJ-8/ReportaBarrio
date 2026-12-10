@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { getFirebaseAuthErrorMessage } from "@/lib/firebase/auth";
+
+describe("Firebase Auth error mapping", () => {
+  it("maps known Firebase Auth error codes to Spanish messages", () => {
+    expect(getFirebaseAuthErrorMessage({ code: "auth/invalid-credential" })).toBe(
+      "Correo o contraseña incorrectos."
+    );
+    expect(getFirebaseAuthErrorMessage({ code: "auth/email-already-in-use" })).toBe(
+      "Ya existe una cuenta registrada con este correo."
+    );
+    expect(getFirebaseAuthErrorMessage({ code: "auth/weak-password" })).toBe(
+      "La contraseña debe tener al menos 6 caracteres."
+    );
+    expect(getFirebaseAuthErrorMessage({ code: "auth/network-request-failed" })).toBe(
+      "Sin conexión a internet. Verifica tu red."
+    );
+  });
+
+  it("falls back cleanly on unknown errors", () => {
+    expect(getFirebaseAuthErrorMessage(new Error("Fallo inesperado"))).toBe(
+      "Fallo inesperado"
+    );
+    expect(getFirebaseAuthErrorMessage(null)).toBe(
+      "Ocurrió un error al autenticar. Inténtalo nuevamente."
+    );
+  });
+});

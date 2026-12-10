@@ -4,6 +4,9 @@ import {
   CloseWorkInputSchema,
   computeReportStats,
   CreateReportInputSchema,
+  getHomeRouteForRole,
+  getRoleLabel,
+  normalizeUserRole,
 } from "@/domain/report";
 
 describe("domain report rules", () => {
@@ -74,5 +77,20 @@ describe("domain report rules", () => {
     expect(stats.byStatus.Resuelto).toBe(1);
     expect(stats.byStatus.Asignado).toBe(1);
     expect(stats.urgentOpen).toBe(2);
+  });
+
+  it("normalizes user roles and resolves home routes", () => {
+    expect(normalizeUserRole("vecino")).toBe("citizen");
+    expect(normalizeUserRole("cuadrilla")).toBe("crew");
+    expect(normalizeUserRole("admin")).toBe("admin");
+    expect(normalizeUserRole("unknown")).toBe("citizen");
+
+    expect(getHomeRouteForRole("citizen")).toBe("/vecinos/mis-reportes");
+    expect(getHomeRouteForRole("crew")).toBe("/cuadrilla/asignaciones");
+    expect(getHomeRouteForRole("admin")).toBe("/admin/dashboard");
+
+    expect(getRoleLabel("citizen")).toBe("Vecino");
+    expect(getRoleLabel("crew")).toBe("Cuadrilla");
+    expect(getRoleLabel("admin")).toBe("Administrador");
   });
 });

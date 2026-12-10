@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { citizenNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
+import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
-import { CITIZEN_REPORTS, type ReportStatus } from "@/lib/mockData";
+import type { ReportRecord, ReportStatus } from "@/domain/report";
+import { subscribeReportsByReporter } from "@/lib/firebase/reportsRepository";
 
 const FILTERS: Array<{ label: string; value: "todos" | ReportStatus }> = [
   { label: "Todos", value: "todos" },
@@ -15,13 +18,48 @@ const FILTERS: Array<{ label: string; value: "todos" | ReportStatus }> = [
   { label: "Resuelto", value: "Resuelto" },
 ];
 
-export default function MisReportesPage() {
+function formatRelativeDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("es-PE", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function MisReportesContent() {
+  const { user } = useAuth();
   const [activeFilter, setActiveFilter] = useState<"todos" | ReportStatus>("todos");
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [loadingReports, setLoadingReports] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setLoadingReports(true);
+    setErrorMessage(null);
+
+    const unsubscribe = subscribeReportsByReporter(
+      user.uid,
+      (items) => {
+        setReports(items);
+        setLoadingReports(false);
+      },
+      (err) => {
+        setErrorMessage(err.message || "Error al cargar tus reportes.");
+        setLoadingReports(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user]);
 
   const visibleReports =
     activeFilter === "todos"
-      ? CITIZEN_REPORTS
-      : CITIZEN_REPORTS.filter((r) => r.status === activeFilter);
+      ? reports
+      : reports.filter((r) => r.status === activeFilter);
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto relative">
@@ -60,32 +98,79 @@ export default function MisReportesPage() {
       </header>
 
       <main className="flex-1 px-lg py-lg pb-28 flex flex-col gap-md">
-        {visibleReports.length === 0 ? (
-          <div className="bg-surface border border-border rounded-md p-xl text-center flex flex-col gap-sm">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="bg-error-container text-on-error-container border border-error/30 rounded-md px-lg py-md font-body text-body-md"
+          >
+            {errorMessage}
+          </div>
+        )}
+
+        {loadingReports ? (
+          <div className="flex flex-col gap-md" aria-busy="true">
+            {[1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="bg-surface border border-border rounded-md p-lg flex gap-lg animate-pulse"
+              >
+                <div className="w-20 h-20 rounded-md bg-surface-subtle shrink-0" />
+                <div className="flex-1 flex flex-col gap-sm">
+                  <div className="h-5 w-24 rounded-full bg-surface-subtle" />
+                  <div className="h-5 w-3/4 rounded-sm bg-surface-subtle" />
+                  <div className="h-4 w-1/2 rounded-sm bg-surface-subtle" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : visibleReports.length === 0 ? (
+          <div className="bg-surface border border-border rounded-md p-xl text-center flex flex-col items-center gap-md">
+            <span className="material-symbols-outlined text-4xl text-primary" aria-hidden="true">
+              assignment_add
+            </span>
             <p className="font-title text-title-md text-on-surface">
-              Sin reportes con estado «{activeFilter}»
+              {activeFilter === "todos"
+                ? "Aún no tienes reportes registrados"
+                : `Sin reportes con estado «${activeFilter}»`}
             </p>
             <p className="font-body text-body-md text-on-surface-variant">
-              Cambia el filtro o toca Nuevo reporte para avisar una incidencia.
+              {activeFilter === "todos"
+                ? "Reporta un bache, luminaria o desagüe en tu barrio para seguir su atención en vivo."
+                : "Cambia el filtro o toca el botón + para avisar una nueva incidencia."}
             </p>
+            <Link
+              href="/vecinos/nuevo-reporte"
+              className="inline-flex items-center justify-center gap-xs bg-primary text-on-primary rounded-xl px-xl py-md font-label text-label-md"
+            >
+              Crear reporte
+            </Link>
           </div>
         ) : (
           visibleReports.map((report) => (
             <Link
               key={report.id}
-              href={`/vecinos/reportes/${report.slug}`}
+              href={`/vecinos/reportes/${report.id}`}
               className="bg-surface border border-border rounded-md p-lg shadow-sm flex gap-lg items-start hover:border-primary transition-colors duration-state-change"
             >
-              <img
-                src={report.image}
-                alt={report.title}
-                className="w-20 h-20 rounded-md object-cover shrink-0 border border-border"
-              />
+              {report.beforeImageUrl ? (
+                <img
+                  src={report.beforeImageUrl}
+                  alt={report.title}
+                  className="w-20 h-20 rounded-md object-cover shrink-0 border border-border"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0 border border-border">
+                  <span className="material-symbols-outlined text-2xl" aria-hidden="true">
+                    report_problem
+                  </span>
+                </div>
+              )}
+
               <div className="flex-1 min-w-0 flex flex-col gap-xs">
                 <div className="flex items-center justify-between gap-sm">
                   <StatusChip status={report.status} />
                   <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                    {report.relativeTime}
+                    {formatRelativeDate(report.createdAt)}
                   </span>
                 </div>
 
@@ -97,7 +182,7 @@ export default function MisReportesPage() {
                   <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                     location_on
                   </span>
-                  <span>{report.address}</span>
+                  <span className="truncate">{report.location.address}</span>
                 </p>
               </div>
             </Link>
@@ -119,5 +204,13 @@ export default function MisReportesPage() {
 
       <MobileBottomNav items={citizenNavItems("reportes")} />
     </div>
+  );
+}
+
+export default function MisReportesPage() {
+  return (
+    <RequireAuth>
+      <MisReportesContent />
+    </RequireAuth>
   );
 }
