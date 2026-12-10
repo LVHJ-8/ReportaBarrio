@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, MouseEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { useAuth } from "@/components/AuthProvider";
+import { CivicMap } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
 import {
   CREW_OPTIONS,
@@ -15,10 +16,15 @@ import {
 } from "@/domain/report";
 import { createReport } from "@/lib/firebase/reportsRepository";
 
+import { DEFAULT_MAP_CENTER } from "@/lib/maps/mapConfig";
+
 function AdminCrearReporteContent() {
   const router = useRouter();
   const { user, profile } = useAuth();
-  const [pinPos, setPinPos] = useState<{ x: string; y: string }>({ x: "50%", y: "50%" });
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
+    lat: DEFAULT_MAP_CENTER[0],
+    lng: DEFAULT_MAP_CENTER[1],
+  });
   const [damageType, setDamageType] = useState<ReportType>("Bache");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<ReportPriority>("Normal");
@@ -39,13 +45,6 @@ function AdminCrearReporteContent() {
       if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
     };
   }, [photoPreviewUrl]);
-
-  function handleMapClick(e: MouseEvent<HTMLDivElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(16, Math.min(rect.width - 16, e.clientX - rect.left));
-    const y = Math.max(16, Math.min(rect.height - 16, e.clientY - rect.top));
-    setPinPos({ x: `${x}px`, y: `${y}px` });
-  }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -75,8 +74,8 @@ function AdminCrearReporteContent() {
       title: `${damageType} – ${cleanAddress || "Incidencia municipal"}`,
       description,
       location: {
-        lat: -12.0824,
-        lng: -77.0341,
+        lat: coords.lat,
+        lng: coords.lng,
         address: cleanAddress,
         zone,
       },
@@ -225,45 +224,20 @@ function AdminCrearReporteContent() {
                 </h2>
 
                 <div className="flex flex-col gap-xs">
-                  <span className="font-label text-label-md text-on-surface">
-                    Selecciona el punto en el mapa
-                  </span>
-                  <div
-                    role="application"
-                    aria-label="Mapa para seleccionar ubicación"
-                    onClick={handleMapClick}
-                    className="relative w-full h-44 rounded-md bg-surface-subtle border border-border overflow-hidden cursor-crosshair"
-                  >
-                    <svg
-                      className="w-full h-full pointer-events-none"
-                      viewBox="0 0 560 176"
-                      preserveAspectRatio="xMidYMid slice"
-                      aria-hidden="true"
-                    >
-                      <rect width="560" height="176" fill="#EEF3F9" />
-                      <rect x="20" y="16" width="120" height="56" rx="6" fill="#E2E8F0" />
-                      <rect x="164" y="16" width="160" height="56" rx="6" fill="#DCE8D5" />
-                      <rect x="348" y="16" width="192" height="56" rx="6" fill="#E2E8F0" />
-                      <rect x="20" y="96" width="120" height="60" rx="6" fill="#E2E8F0" />
-                      <rect x="164" y="96" width="160" height="60" rx="6" fill="#E2E8F0" />
-                      <rect x="348" y="96" width="192" height="60" rx="6" fill="#E2E8F0" />
-                      <path d="M0 84 H560" stroke="#FFFFFF" strokeWidth="12" />
-                      <path d="M152 0 V176" stroke="#FFFFFF" strokeWidth="12" />
-                      <path d="M336 0 V176" stroke="#FFFFFF" strokeWidth="12" />
-                    </svg>
-                    <div
-                      style={{ left: pinPos.x, top: pinPos.y }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                    >
-                      <span className="w-10 h-10 rounded-full bg-surface shadow-md border border-border flex items-center justify-center">
-                        <span
-                          className="material-symbols-outlined text-2xl text-accent material-symbols-filled"
-                          aria-hidden="true"
-                        >
-                          location_on
-                        </span>
-                      </span>
-                    </div>
+                  <div className="flex items-center justify-between gap-sm">
+                    <span className="font-label text-label-md text-on-surface">
+                      Selecciona el punto en el mapa
+                    </span>
+                    <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                      {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
+                    </span>
+                  </div>
+                  <div className="relative w-full h-52 rounded-md bg-surface-subtle border border-border overflow-hidden">
+                    <CivicMap
+                      center={[coords.lat, coords.lng]}
+                      pickerCoords={[coords.lat, coords.lng]}
+                      onPickLocation={setCoords}
+                    />
                   </div>
                 </div>
 

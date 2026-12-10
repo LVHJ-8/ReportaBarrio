@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AdminSidebar } from "@/components/AdminShell";
+import { CivicMap, type CivicMapPin } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
 import {
@@ -13,33 +14,7 @@ import {
   type ReportType,
 } from "@/domain/report";
 import { subscribeAllReports } from "@/lib/firebase/reportsRepository";
-
-const PIN_POSITIONS = [
-  "top-96 left-[580px]",
-  "top-48 left-[780px]",
-  "top-64 right-64",
-  "bottom-56 left-[460px]",
-  "bottom-44 right-48",
-  "top-72 left-[420px]",
-  "bottom-72 left-[680px]",
-];
-
-const STATUS_PIN_STYLE: Record<ReportStatus, string> = {
-  Recibido: "bg-recibido text-on-recibido",
-  "En revisión": "bg-warning text-on-warning",
-  Asignado: "bg-primary text-on-primary",
-  "En proceso": "bg-accent text-on-accent",
-  Resuelto: "bg-success text-on-success",
-};
-
-const TYPE_ICON: Record<ReportType, string> = {
-  Bache: "warning",
-  Luminaria: "lightbulb",
-  Desagüe: "water_drop",
-  Vereda: "directions_walk",
-  Semáforo: "traffic",
-  Otro: "more_horiz",
-};
+import { DEFAULT_MAP_CENTER, resolveSafeCoordinates } from "@/lib/maps/mapConfig";
 
 function AdminMapaGeneralContent() {
   const [reports, setReports] = useState<ReportRecord[]>([]);
@@ -96,73 +71,45 @@ function AdminMapaGeneralContent() {
   const selectedPin =
     visiblePins.find((p) => p.id === selectedId) ?? visiblePins[0] ?? reports[0] ?? null;
 
+  const mapPins: CivicMapPin[] = useMemo(
+    () =>
+      visiblePins.map((pin) => ({
+        id: pin.id,
+        lat: pin.location.lat,
+        lng: pin.location.lng,
+        status: pin.status,
+        type: pin.type,
+        title: pin.title,
+      })),
+    [visiblePins]
+  );
+
+  const mapCenter: [number, number] = selectedPin
+    ? resolveSafeCoordinates(selectedPin.location.lat, selectedPin.location.lng)
+    : DEFAULT_MAP_CENTER;
+
   return (
     <div className="min-h-screen w-full flex bg-background">
       <AdminSidebar active="mapa" />
 
       <main className="flex-1 min-w-0 relative min-h-screen bg-surface-subtle overflow-hidden">
-        <svg
+        <CivicMap
           className="absolute inset-0 w-full h-full"
-          viewBox="0 0 1184 960"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-        >
-          <rect width="1184" height="960" fill="#EDF2F7" />
-          <rect x="340" y="60" width="220" height="170" rx="12" fill="#E2E8F0" />
-          <rect x="600" y="60" width="240" height="170" rx="12" fill="#DCE8D5" />
-          <rect x="880" y="60" width="240" height="170" rx="12" fill="#E2E8F0" />
-          <rect x="340" y="270" width="220" height="220" rx="12" fill="#E2E8F0" />
-          <rect x="600" y="270" width="240" height="220" rx="12" fill="#E2E8F0" />
-          <rect x="880" y="270" width="240" height="220" rx="12" fill="#DCE8D5" />
-          <rect x="340" y="530" width="220" height="240" rx="12" fill="#DCE8D5" />
-          <rect x="600" y="530" width="240" height="240" rx="12" fill="#E2E8F0" />
-          <rect x="880" y="530" width="240" height="240" rx="12" fill="#E2E8F0" />
-          <path d="M0 250 H1184" stroke="#FFFFFF" strokeWidth="22" />
-          <path d="M0 510 H1184" stroke="#FFFFFF" strokeWidth="20" />
-          <path d="M580 0 V960" stroke="#FFFFFF" strokeWidth="22" />
-          <path d="M860 0 V960" stroke="#FFFFFF" strokeWidth="20" />
-          {heatmapEnabled && (
-            <g opacity="0.28">
-              <circle cx="620" cy="420" r="110" fill="#F28C28" />
-              <circle cx="800" cy="240" r="85" fill="#D64545" />
-            </g>
-          )}
-        </svg>
-
-        {visiblePins.map((pin, idx) => {
-          const isSelected = selectedPin?.id === pin.id;
-          const posClass = PIN_POSITIONS[idx % PIN_POSITIONS.length];
-          const pinStyle = STATUS_PIN_STYLE[pin.status];
-          const icon = pin.status === "Resuelto" ? "check" : TYPE_ICON[pin.type];
-
-          return (
-            <button
-              key={pin.id}
-              type="button"
-              aria-label={`${pin.title} (${pin.status})`}
-              onClick={() => setSelectedId(pin.id)}
-              className={`absolute ${posClass} ${pinStyle} rounded-full border-2 border-surface flex items-center justify-center transition-transform duration-state-change ${
-                isSelected
-                  ? "w-11 h-11 shadow-lg ring-4 ring-primary/30 scale-110 z-10"
-                  : "w-9 h-9 shadow-md hover:scale-110"
-              }`}
-            >
-              <span
-                className={`material-symbols-outlined ${isSelected ? "text-xl" : "text-lg"}`}
-                aria-hidden="true"
-              >
-                {icon}
-              </span>
-            </button>
-          );
-        })}
+          center={mapCenter}
+          pins={mapPins}
+          selectedPinId={selectedPin?.id}
+          onSelectPin={setSelectedId}
+          heatmapEnabled={heatmapEnabled}
+        />
 
         <aside
           aria-label="Filtros del mapa"
           className="absolute top-lg left-lg z-20 w-72 bg-surface border border-border rounded-md shadow-lg p-lg flex flex-col gap-md max-h-[calc(100vh-2rem)] overflow-y-auto"
         >
           <div className="flex items-center justify-between">
-            <h1 className="font-title text-title-md text-on-surface">Filtros ({visiblePins.length})</h1>
+            <h1 className="font-title text-title-md text-on-surface">
+              Filtros ({visiblePins.length})
+            </h1>
             <button
               type="button"
               onClick={clearFilters}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { CivicMap } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
 import { CreateReportInputSchema, type ReportType } from "@/domain/report";
 import { createReport } from "@/lib/firebase/reportsRepository";
@@ -307,6 +308,17 @@ function NuevoReporteContent() {
                 </span>
                 <span>Detectar GPS</span>
               </button>
+            </div>
+
+            <div className="relative w-full h-40 rounded-md overflow-hidden border border-border bg-surface-subtle">
+              <CivicMap
+                center={[coords.lat, coords.lng]}
+                pickerCoords={[coords.lat, coords.lng]}
+                onPickLocation={(pos) => {
+                  setCoords(pos);
+                  setGpsStatus(`Punto ajustado en mapa (${pos.lat}, ${pos.lng})`);
+                }}
+              />
             </div>
 
             <label className="flex flex-col gap-xs">

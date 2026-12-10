@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { CivicMap } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
 import type { ReportRecord } from "@/domain/report";
@@ -231,34 +232,23 @@ function CrewAssignmentDetailBody({ id }: { id: string }) {
         </section>
 
         <section className="bg-surface border border-border rounded-md overflow-hidden shadow-sm flex flex-col">
-          <div className="relative w-full h-36 bg-surface-subtle overflow-hidden">
-            <svg
-              className="w-full h-full"
-              viewBox="0 0 360 144"
-              preserveAspectRatio="xMidYMid slice"
-              aria-hidden="true"
-            >
-              <rect width="360" height="144" fill="#EEF3F9" />
-              <rect x="20" y="16" width="84" height="44" rx="4" fill="#E2E8F0" />
-              <rect x="124" y="16" width="110" height="44" rx="4" fill="#DCE8D5" />
-              <rect x="254" y="16" width="86" height="44" rx="4" fill="#E2E8F0" />
-              <rect x="20" y="80" width="84" height="48" rx="4" fill="#E2E8F0" />
-              <rect x="124" y="80" width="110" height="48" rx="4" fill="#E2E8F0" />
-              <rect x="254" y="80" width="86" height="48" rx="4" fill="#E2E8F0" />
-              <path d="M0 70 H360" stroke="#FFFFFF" strokeWidth="10" />
-              <path d="M114 0 V144" stroke="#FFFFFF" strokeWidth="10" />
-              <path d="M244 0 V144" stroke="#FFFFFF" strokeWidth="10" />
-              <path
-                d="M62 110 V70 H244 V36"
-                stroke="#1E5AA8"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="6 4"
-              />
-              <circle cx="62" cy="110" r="6" fill="#1E5AA8" stroke="#FFFFFF" strokeWidth="2" />
-              <circle cx="244" cy="36" r="7" fill="#F28C28" stroke="#FFFFFF" strokeWidth="2" />
-            </svg>
+          <div className="relative w-full h-44 bg-surface-subtle overflow-hidden">
+            <CivicMap
+              center={[report.location.lat, report.location.lng]}
+              zoom={16}
+              pins={[
+                {
+                  id: report.id,
+                  lat: report.location.lat,
+                  lng: report.location.lng,
+                  status: report.status,
+                  type: report.type,
+                  title: report.title,
+                },
+              ]}
+              selectedPinId={report.id}
+              showZoomControl={false}
+            />
           </div>
 
           <div className="p-lg flex items-center justify-between gap-md">
@@ -271,15 +261,17 @@ function CrewAssignmentDetailBody({ id }: { id: string }) {
               </span>
             </div>
 
-            <Link
-              href="/cuadrilla/mapa"
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${report.location.lat},${report.location.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-xs bg-surface text-primary border border-border-strong rounded-xl px-lg py-sm shrink-0 hover:bg-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
             >
               <span className="material-symbols-outlined text-lg" aria-hidden="true">
                 directions
               </span>
               <span className="font-label text-label-md">Cómo llegar</span>
-            </Link>
+            </a>
           </div>
         </section>
       </main>
