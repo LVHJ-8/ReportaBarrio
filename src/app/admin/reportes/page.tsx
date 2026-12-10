@@ -174,7 +174,7 @@ export default function AdminReportesPage() {
                       className="hover:bg-background/60 transition-colors duration-state-change"
                     >
                       <td className="px-lg py-md font-mono text-mono-sm text-primary tabular-nums whitespace-nowrap">
-                        <Link href="/admin/reporte-detalle" className="hover:underline">
+                        <Link href={`/admin/reportes/${row.slug}`} className="hover:underline">
                           {row.id}
                         </Link>
                       </td>
@@ -212,14 +212,14 @@ export default function AdminReportesPage() {
                       </td>
                       <td className="px-lg py-md text-right whitespace-nowrap">
                         <Link
-                          href="/admin/reporte-detalle"
+                          href={`/admin/reportes/${row.slug}`}
                           aria-label="Ver detalle"
                           className="inline-flex p-xs rounded-sm text-on-surface-variant hover:text-primary hover:bg-surface-subtle"
                         >
                           <span className="material-symbols-outlined text-lg">visibility</span>
                         </Link>
                         <Link
-                          href="/admin/reporte-detalle"
+                          href={`/admin/reportes/${row.slug}`}
                           aria-label="Editar reporte"
                           className="inline-flex p-xs rounded-sm text-on-surface-variant hover:text-primary hover:bg-surface-subtle"
                         >

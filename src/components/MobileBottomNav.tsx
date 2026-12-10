@@ -67,13 +67,13 @@ export function crewNavItems(active: "asignaciones" | "mapa" | "historial" | "pe
       href: "/cuadrilla/asignaciones",
       active: active === "asignaciones",
     },
-    { label: "Mapa", icon: "map", href: "/vecinos/mapa", active: active === "mapa" },
+    { label: "Mapa", icon: "map", href: "/cuadrilla/mapa", active: active === "mapa" },
     {
       label: "Historial",
       icon: "history",
-      href: "/cuadrilla/cerrar-trabajo",
+      href: "/cuadrilla/historial",
       active: active === "historial",
     },
-    { label: "Perfil", icon: "person", href: "/vecinos/perfil", active: active === "perfil" },
+    { label: "Perfil", icon: "person", href: "/cuadrilla/perfil", active: active === "perfil" },
   ];
 }

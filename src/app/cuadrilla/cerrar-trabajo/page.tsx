@@ -1,13 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
+import { DEFAULT_REPORT_SLUG, findReportByIdOrSlug } from "@/lib/mockData";
 
 const MATERIALS = ["Asfalto", "Cemento", "Cono", "Foco LED"] as const;
 
-export default function CerrarTrabajoPage() {
+function CerrarTrabajoContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawId = searchParams.get("id") ?? DEFAULT_REPORT_SLUG;
+  const report = findReportByIdOrSlug(rawId) ?? findReportByIdOrSlug(DEFAULT_REPORT_SLUG);
+  const reportSlug = report?.slug ?? DEFAULT_REPORT_SLUG;
   const [selectedMaterials, setSelectedMaterials] = useState<string[]>(["Asfalto", "Cono"]);
   const [afterPhotoUploaded, setAfterPhotoUploaded] = useState(false);
   const [comment, setComment] = useState(
@@ -28,17 +33,24 @@ export default function CerrarTrabajoPage() {
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">
       <header className="sticky top-0 z-20 bg-surface border-b border-border px-lg pt-md pb-lg flex flex-col gap-lg">
-        <div className="flex items-center gap-md">
-          <Link
-            href="/cuadrilla/detalle"
-            aria-label="Volver al detalle"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface text-on-surface hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
-          >
-            <span className="material-symbols-outlined text-xl" aria-hidden="true">
-              arrow_back
+        <div className="flex items-center justify-between gap-md">
+          <div className="flex items-center gap-md">
+            <Link
+              href={`/cuadrilla/asignaciones/${reportSlug}`}
+              aria-label="Volver al detalle"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface text-on-surface hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-xl" aria-hidden="true">
+                arrow_back
+              </span>
+            </Link>
+            <h1 className="font-title text-title-lg text-on-surface">Cerrar trabajo</h1>
+          </div>
+          {report && (
+            <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+              {report.id}
             </span>
-          </Link>
-          <h1 className="font-title text-title-lg text-on-surface">Cerrar trabajo</h1>
+          )}
         </div>
 
         <nav aria-label="Progreso de cierre" className="grid grid-cols-3 items-center gap-xs">
@@ -196,5 +208,13 @@ export default function CerrarTrabajoPage() {
         </form>
       </main>
     </div>
+  );
+}
+
+export default function CerrarTrabajoPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen w-full bg-background max-w-md mx-auto" />}>
+      <CerrarTrabajoContent />
+    </Suspense>
   );
 }

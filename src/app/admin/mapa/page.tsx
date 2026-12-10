@@ -8,6 +8,7 @@ import type { ReportStatus } from "@/lib/mockData";
 
 interface AdminMapPin {
   id: string;
+  slug: string;
   title: string;
   status: ReportStatus;
   type: "Bache" | "Luminaria" | "Desagüe" | "Vereda";
@@ -20,7 +21,8 @@ interface AdminMapPin {
 
 const ADMIN_PINS: AdminMapPin[] = [
   {
-    id: "ap1",
+    id: "#RB-1042",
+    slug: "rb-1042",
     title: "Bache en Av. Arequipa cdra. 12",
     status: "En proceso",
     type: "Bache",
@@ -31,7 +33,8 @@ const ADMIN_PINS: AdminMapPin[] = [
     ariaLabel: "Bache en Av. Arequipa cdra. 12",
   },
   {
-    id: "ap2",
+    id: "#RB-1041",
+    slug: "rb-1041",
     title: "Luminaria apagada – Jr. Cusco 450",
     status: "Asignado",
     type: "Luminaria",
@@ -42,7 +45,8 @@ const ADMIN_PINS: AdminMapPin[] = [
     ariaLabel: "Luminaria apagada en Jr. Cusco 450",
   },
   {
-    id: "ap3",
+    id: "#RB-1040",
+    slug: "rb-1040",
     title: "Rejilla obstruida – Av. Petit Thouars 890",
     status: "En revisión",
     type: "Desagüe",
@@ -53,7 +57,8 @@ const ADMIN_PINS: AdminMapPin[] = [
     ariaLabel: "Rejilla obstruida en Av. Petit Thouars",
   },
   {
-    id: "ap4",
+    id: "#RB-1039",
+    slug: "rb-1039",
     title: "Vereda fracturada – Calle Las Camelias",
     status: "Recibido",
     type: "Vereda",
@@ -64,7 +69,8 @@ const ADMIN_PINS: AdminMapPin[] = [
     ariaLabel: "Vereda fracturada en Calle Las Camelias",
   },
   {
-    id: "ap5",
+    id: "#RB-1038",
+    slug: "rb-1038",
     title: "Desagüe obstruido – Calle Lima 88",
     status: "Resuelto",
     type: "Desagüe",
@@ -320,7 +326,7 @@ export default function AdminMapaGeneralPage() {
           </div>
 
           <Link
-            href="/admin/reporte-detalle"
+            href={`/admin/reportes/${selectedPin.slug}`}
             className="w-full inline-flex items-center justify-center gap-xs bg-primary text-on-primary rounded-xl px-lg py-sm shadow-sm hover:opacity-95 transition-opacity duration-state-change"
           >
             <span className="font-label text-label-md">Ver detalle</span>

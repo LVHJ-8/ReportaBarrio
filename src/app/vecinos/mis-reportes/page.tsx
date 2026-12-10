@@ -73,7 +73,7 @@ export default function MisReportesPage() {
           visibleReports.map((report) => (
             <Link
               key={report.id}
-              href="/vecinos/reporte"
+              href={`/vecinos/reportes/${report.slug}`}
               className="bg-surface border border-border rounded-md p-lg shadow-sm flex gap-lg items-start hover:border-primary transition-colors duration-state-change"
             >
               <img

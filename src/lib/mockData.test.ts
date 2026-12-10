@@ -3,6 +3,8 @@ import {
   ADMIN_REPORTS,
   CITIZEN_REPORTS,
   CREWS_DATA,
+  findReportByIdOrSlug,
+  toReportSlug,
   type ReportPriority,
   type ReportStatus,
 } from "@/lib/mockData";
@@ -28,6 +30,7 @@ describe("mockData integrity", () => {
       expect(VALID_STATUSES).toContain(report.status);
       expect(VALID_PRIORITIES).toContain(report.priority);
       expect(report.address.trim().length).toBeGreaterThan(0);
+      expect(report.slug).toBe(toReportSlug(report.id));
     }
   });
 
@@ -40,7 +43,13 @@ describe("mockData integrity", () => {
     }
   });
 
-  it("contains crews with unique keys, members, and valid assignment statuses", () => {
+  it("resolves reports by slug or folio id", () => {
+    expect(findReportByIdOrSlug("rb-1042")?.id).toBe("#RB-1042");
+    expect(findReportByIdOrSlug("#RB-1041")?.slug).toBe("rb-1041");
+    expect(findReportByIdOrSlug("missing-id")).toBeUndefined();
+  });
+
+  it("contains crews whose assignments match existing admin reports", () => {
     expect(CREWS_DATA.length).toBeGreaterThan(0);
 
     const keys = new Set(CREWS_DATA.map((crew) => crew.key));
@@ -50,6 +59,7 @@ describe("mockData integrity", () => {
       expect(crew.members.length).toBeGreaterThan(0);
       for (const assignment of crew.assignments) {
         expect(VALID_STATUSES).toContain(assignment.status);
+        expect(findReportByIdOrSlug(assignment.id)).toBeDefined();
       }
     }
   });
