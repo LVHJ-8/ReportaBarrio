@@ -314,19 +314,30 @@ function AdminCuadrillasContent() {
 
                       <div className="flex items-center justify-between gap-md">
                         <div className="flex items-center gap-xs">
-                          {crew.members.map((m) => (
-                            <span
-                              key={m.initials}
-                              className={`w-8 h-8 rounded-full ${m.bg} flex items-center justify-center`}
-                            >
-                              <span className="font-label text-label-sm">{m.initials}</span>
-                            </span>
-                          ))}
+                          {crew.firebaseAccounts.map((acc) => {
+                            const initials =
+                              acc.name
+                                .split(" ")
+                                .filter(Boolean)
+                                .slice(0, 2)
+                                .map((part) => part[0]?.toUpperCase() ?? "")
+                                .join("") || "CU";
+                            return (
+                              <span
+                                key={acc.uid}
+                                className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center"
+                              >
+                                <span className="font-label text-label-sm">{initials}</span>
+                              </span>
+                            );
+                          })}
                         </div>
                         <span className="font-body text-body-md text-on-surface-variant">
-                          {crew.firebaseAccounts.length > 0
-                            ? `${crew.firebaseAccounts.length} cuentas activas`
-                            : `${crew.members.length} integrantes`}
+                          {crew.firebaseAccounts.length === 1
+                            ? "1 integrante registrado"
+                            : crew.firebaseAccounts.length > 1
+                              ? `${crew.firebaseAccounts.length} integrantes registrados`
+                              : "Sin integrantes registrados"}
                         </span>
                       </div>
                     </div>
@@ -380,54 +391,54 @@ function AdminCuadrillasContent() {
               <p className="font-body text-body-md text-on-surface-variant">{selectedCrew.zone}</p>
             </div>
 
-            {selectedCrew.firebaseAccounts.length > 0 && (
-              <section className="flex flex-col gap-sm">
-                <h3 className="font-title text-title-md text-on-surface">
-                  Cuentas registradas ({selectedCrew.firebaseAccounts.length})
-                </h3>
-                <ul className="flex flex-col gap-xs">
-                  {selectedCrew.firebaseAccounts.map((acc) => (
-                    <li
-                      key={acc.uid}
-                      className="p-sm rounded-sm bg-primary-container/50 border border-border flex flex-col"
-                    >
-                      <span className="font-label text-label-md text-on-surface">{acc.name}</span>
-                      <span className="font-body text-body-md text-on-surface-variant">
-                        {acc.email}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
             <section className="flex flex-col gap-md">
               <h3 className="font-title text-title-md text-on-surface">
-                Integrantes ({selectedCrew.members.length})
+                Integrantes ({selectedCrew.firebaseAccounts.length})
               </h3>
 
-              <ul className="flex flex-col gap-sm">
-                {selectedCrew.members.map((member) => (
-                  <li
-                    key={member.name}
-                    className="flex items-center justify-between gap-md p-sm rounded-sm bg-surface-subtle"
-                  >
-                    <div className="flex items-center gap-md">
-                      <span
-                        className={`w-9 h-9 rounded-full ${member.bg} flex items-center justify-center shrink-0`}
+              {selectedCrew.firebaseAccounts.length === 0 ? (
+                <p className="font-body text-body-md text-on-surface-variant p-md rounded-sm bg-surface-subtle">
+                  Sin cuentas registradas para esta cuadrilla. Usa «+ Crear cuenta cuadrilla» para
+                  agregar un integrante real.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-sm">
+                  {selectedCrew.firebaseAccounts.map((acc) => {
+                    const initials =
+                      acc.name
+                        .split(" ")
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((part) => part[0]?.toUpperCase() ?? "")
+                        .join("") || "CU";
+                    return (
+                      <li
+                        key={acc.uid}
+                        className="flex items-center justify-between gap-md p-sm rounded-sm bg-surface-subtle"
                       >
-                        <span className="font-label text-label-md">{member.initials}</span>
-                      </span>
-                      <div className="flex flex-col">
-                        <span className="font-label text-label-md text-on-surface">
-                          {member.name}
-                        </span>
-                        <span className="font-body text-body-md text-on-surface">{member.role}</span>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                        <div className="flex items-center gap-md min-w-0">
+                          <span className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                            <span className="font-label text-label-md">{initials}</span>
+                          </span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-label text-label-md text-on-surface truncate">
+                              {acc.name}
+                            </span>
+                            <span className="font-body text-body-md text-on-surface-variant truncate">
+                              {acc.email}
+                            </span>
+                            {acc.phone && (
+                              <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                                {acc.phone}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
 
             <section className="flex flex-col gap-md flex-1">

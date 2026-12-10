@@ -56,7 +56,7 @@ describe("mockData integrity", () => {
     expect(keys.size).toBe(CREWS_DATA.length);
 
     for (const crew of CREWS_DATA) {
-      expect(crew.members.length).toBeGreaterThan(0);
+      expect(Array.isArray(crew.members)).toBe(true);
       for (const assignment of crew.assignments) {
         expect(VALID_STATUSES).toContain(assignment.status);
         expect(findReportByIdOrSlug(assignment.id)).toBeDefined();

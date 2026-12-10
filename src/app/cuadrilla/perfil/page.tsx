@@ -29,6 +29,16 @@ function CuadrillaPerfilContent() {
   const inProgressCount = reports.filter((r) => r.status === "En proceso").length;
   const resolvedCount = reports.filter((r) => r.status === "Resuelto").length;
 
+  const operatorName = profile?.name ?? user?.displayName ?? "Operador de cuadrilla";
+  const operatorEmail = profile?.email ?? user?.email ?? "";
+  const operatorInitials =
+    operatorName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "CU";
+
   async function handleLogout() {
     setSigningOut(true);
     try {
@@ -46,10 +56,7 @@ function CuadrillaPerfilContent() {
           <h1 className="font-headline text-headline-lg text-on-surface">
             {getCrewNameById(crewId)}
           </h1>
-          <span className="font-body text-body-md text-on-surface-variant">
-            {profile?.name ?? user?.displayName ?? crewMeta.zone} ·{" "}
-            {getRoleLabel(profile?.role ?? "crew")}
-          </span>
+          <span className="font-body text-body-md text-on-surface-variant">{crewMeta.zone}</span>
         </div>
         <span
           className={`inline-flex items-center gap-xs ${crewMeta.statusContainer} rounded-full px-md py-xs shrink-0`}
@@ -82,29 +89,25 @@ function CuadrillaPerfilContent() {
         </section>
 
         <section className="bg-surface border border-border rounded-md p-lg shadow-sm flex flex-col gap-md">
-          <h2 className="font-title text-title-md text-on-surface">
-            Integrantes en turno ({crewMeta.members.length})
-          </h2>
-          <ul className="flex flex-col gap-sm">
-            {crewMeta.members.map((member) => (
-              <li
-                key={member.name}
-                className="flex items-center gap-md p-sm rounded-sm bg-surface-subtle"
-              >
-                <span
-                  className={`w-9 h-9 rounded-full ${member.bg} flex items-center justify-center shrink-0`}
-                >
-                  <span className="font-label text-label-md">{member.initials}</span>
+          <h2 className="font-title text-title-md text-on-surface">Operador en sesión</h2>
+          <div className="flex items-center gap-md p-sm rounded-sm bg-surface-subtle">
+            <span className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+              <span className="font-label text-label-md">{operatorInitials}</span>
+            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-label text-label-md text-on-surface truncate">
+                {operatorName}
+              </span>
+              <span className="font-body text-body-md text-on-surface-variant truncate">
+                {operatorEmail} · {getRoleLabel(profile?.role ?? "crew")}
+              </span>
+              {profile?.phone && (
+                <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                  {profile.phone}
                 </span>
-                <div className="flex flex-col">
-                  <span className="font-label text-label-md text-on-surface">{member.name}</span>
-                  <span className="font-body text-body-md text-on-surface-variant">
-                    {member.role}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+              )}
+            </div>
+          </div>
         </section>
 
         <section className="flex flex-col gap-sm">
