@@ -4,13 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { StatusChip } from "@/components/StatusChip";
-import { ADMIN_REPORTS } from "@/lib/mockData";
+import { computeReportStats } from "@/domain/report";
+import { ADMIN_REPORTS, CREWS_DATA } from "@/lib/mockData";
+
+const REPORT_STATS = computeReportStats(ADMIN_REPORTS);
 
 const KPI_CARDS = [
   {
-    label: "Nuevos",
-    value: "24",
-    badge: "+4 hoy",
+    label: "Recibidos / Revisión",
+    value: String(REPORT_STATS.byStatus.Recibido + REPORT_STATS.byStatus["En revisión"]),
+    badge: `${REPORT_STATS.urgentOpen} urgentes`,
     icon: "inbox",
     iconBg: "bg-recibido-container text-on-recibido-container",
     badgeStyle: "text-on-recibido-container bg-recibido-container",
@@ -18,8 +21,8 @@ const KPI_CARDS = [
   },
   {
     label: "En proceso",
-    value: "18",
-    badge: "5 cuadrillas",
+    value: String(REPORT_STATS.byStatus["En proceso"] + REPORT_STATS.byStatus.Asignado),
+    badge: `${CREWS_DATA.length} cuadrillas`,
     icon: "engineering",
     iconBg: "bg-accent-container text-on-accent-container",
     badgeStyle: "text-on-accent-container bg-accent-container",
@@ -27,21 +30,21 @@ const KPI_CARDS = [
   },
   {
     label: "Resueltos",
-    value: "132",
-    badge: "+12% mes",
+    value: String(REPORT_STATS.byStatus.Resuelto),
+    badge: `${Math.round((REPORT_STATS.byStatus.Resuelto / Math.max(REPORT_STATS.total, 1)) * 100)}% del total`,
     icon: "check_circle",
     iconBg: "bg-success-container text-on-success-container",
     badgeStyle: "text-on-success-container bg-success-container",
     valueClass: "font-display text-display-lg",
   },
   {
-    label: "Tiempo promedio",
-    value: "3.2 días",
-    badge: "-0.4 d",
+    label: "Total activos",
+    value: String(REPORT_STATS.total),
+    badge: "Distrito Lince",
     icon: "schedule",
     iconBg: "bg-primary-container text-on-primary-container",
     badgeStyle: "text-on-primary-container bg-primary-container",
-    valueClass: "font-headline text-headline-lg",
+    valueClass: "font-display text-display-lg",
   },
 ];
 
@@ -194,7 +197,9 @@ export default function AdminDashboardPage() {
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="font-title text-title-lg text-on-surface tabular-nums">174</span>
+                    <span className="font-title text-title-lg text-on-surface tabular-nums">
+                      {REPORT_STATS.total}
+                    </span>
                     <span className="font-label text-label-sm text-on-surface-variant">Total</span>
                   </div>
                 </div>
@@ -305,7 +310,7 @@ export default function AdminDashboardPage() {
                       className="hover:bg-background/60 transition-colors duration-state-change"
                     >
                       <td className="px-xl py-md font-mono text-mono-sm text-primary tabular-nums">
-                        <Link href="/admin/reporte-detalle" className="hover:underline">
+                        <Link href={`/admin/reportes/${row.slug}`} className="hover:underline">
                           {row.id}
                         </Link>
                       </td>

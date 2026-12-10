@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { StatusChip } from "@/components/StatusChip";
-import { CREWS_DATA, type CrewData } from "@/lib/mockData";
+import { CREWS_DATA, toReportSlug, type CrewData } from "@/lib/mockData";
 
 export default function AdminCuadrillasPage() {
   const [selectedCrew, setSelectedCrew] = useState<CrewData>(CREWS_DATA[0]);
@@ -190,7 +190,7 @@ export default function AdminCuadrillasPage() {
                 {selectedCrew.assignments.map((item) => (
                   <Link
                     key={item.id}
-                    href="/admin/reporte-detalle"
+                    href={`/admin/reportes/${toReportSlug(item.id)}`}
                     className="p-md rounded-md border border-border hover:bg-surface-subtle flex flex-col gap-xs transition-colors duration-state-change"
                   >
                     <div className="flex items-center justify-between gap-sm">

@@ -1,14 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "./BrandLogo";
 
-export type AdminSection =
-  | "dashboard"
-  | "reportes"
-  | "mapa"
-  | "cuadrillas"
-  | "usuarios"
-  | "catalogos"
-  | "estadisticas";
+export type AdminSection = "dashboard" | "reportes" | "mapa" | "cuadrillas";
 
 const NAV_LINKS: Array<{
   id: AdminSection;
@@ -20,9 +13,6 @@ const NAV_LINKS: Array<{
   { id: "reportes", label: "Reportes", icon: "assignment", href: "/admin/reportes" },
   { id: "mapa", label: "Mapa", icon: "map", href: "/admin/mapa" },
   { id: "cuadrillas", label: "Cuadrillas", icon: "groups", href: "/admin/cuadrillas" },
-  { id: "usuarios", label: "Usuarios", icon: "manage_accounts", href: "/admin/cuadrillas" },
-  { id: "catalogos", label: "Catálogos", icon: "category", href: "/admin/reportes" },
-  { id: "estadisticas", label: "Estadísticas", icon: "bar_chart", href: "/admin/dashboard" },
 ];
 
 export function AdminSidebar({ active }: { active: AdminSection }) {
