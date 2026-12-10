@@ -10,6 +10,7 @@ import { getHomeRouteForRole } from "@/domain/report";
 import {
   getFirebaseAuthErrorMessage,
   resolveUserSessionProfile,
+  sendResetPassword,
   signInWithEmail,
   signOutUser,
 } from "@/lib/firebase/auth";
@@ -21,6 +22,7 @@ export default function AdminAccesoPage() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && user && role === "admin") {
@@ -31,6 +33,7 @@ export default function AdminAccesoPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMessage(null);
+    setInfoMessage(null);
 
     if (!configured) {
       setErrorMessage("Firebase no está configurado en .env.local.");
@@ -56,6 +59,23 @@ export default function AdminAccesoPage() {
       setErrorMessage(getFirebaseAuthErrorMessage(error));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setErrorMessage(null);
+    setInfoMessage(null);
+
+    if (!email.trim()) {
+      setErrorMessage("Escribe tu correo institucional arriba para enviarte el enlace.");
+      return;
+    }
+
+    try {
+      await sendResetPassword(email);
+      setInfoMessage("Te enviamos un enlace para restablecer tu contraseña.");
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
     }
   }
 
@@ -160,6 +180,15 @@ export default function AdminAccesoPage() {
               </div>
             )}
 
+            {infoMessage && (
+              <div
+                role="status"
+                className="bg-success-container text-on-success-container border border-success/30 rounded-md px-lg py-md font-body text-body-md"
+              >
+                {infoMessage}
+              </div>
+            )}
+
             <label className="flex flex-col gap-xs">
               <span className="font-label text-label-md text-on-surface">Correo institucional</span>
               <input
@@ -184,12 +213,13 @@ export default function AdminAccesoPage() {
                 required
               />
               <div className="flex justify-end pt-xs">
-                <a
-                  href="#recuperar"
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
                   className="font-label text-label-md text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
                 >
                   ¿Olvidaste tu contraseña?
-                </a>
+                </button>
               </div>
             </div>
 

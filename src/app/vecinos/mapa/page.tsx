@@ -9,11 +9,16 @@ import { subscribeAllReports } from "@/lib/firebase/reportsRepository";
 
 function MapaReportesContent() {
   const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = subscribeAllReports((items) => {
-      setReports(items);
-    });
+    const unsubscribe = subscribeAllReports(
+      (items) => {
+        setReports(items);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
     return () => unsubscribe();
   }, []);
 
@@ -22,7 +27,8 @@ function MapaReportesContent() {
       navItems={citizenNavItems("mapa")}
       navAriaLabel="Navegación principal"
       detailBasePath="/vecinos/reportes"
-      reports={reports.length > 0 ? reports : undefined}
+      reports={reports}
+      loading={loading}
     />
   );
 }

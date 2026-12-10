@@ -1,4 +1,15 @@
-import { REPORT_STATUSES, type ReportStatus } from "@/domain/report";
+import { REPORT_STATUSES, type ReportStatus, type TimelineEventRecord } from "@/domain/report";
+
+function formatEventDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("es-PE", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export function ReportTimeline({
   title,
@@ -6,12 +17,14 @@ export function ReportTimeline({
   pendingBgClass = "bg-surface-subtle",
   currentStatus = "En proceso",
   createdAtLabel = "Registrado",
+  events = [],
 }: {
   title: string;
   assignedLabel: string;
   pendingBgClass?: string;
   currentStatus?: ReportStatus;
   createdAtLabel?: string;
+  events?: TimelineEventRecord[];
 }) {
   const activeIndex = REPORT_STATUSES.indexOf(currentStatus);
 
@@ -29,15 +42,25 @@ export function ReportTimeline({
 
       <ol className="flex flex-col">
         {steps.map((step, index) => {
-          const isCompleted = index < activeIndex || (currentStatus === "Resuelto" && index === activeIndex);
+          const isCompleted =
+            index < activeIndex || (currentStatus === "Resuelto" && index === activeIndex);
           const isCurrent = index === activeIndex && currentStatus !== "Resuelto";
           const isLast = index === steps.length - 1;
+          const matchingEvent = [...events]
+            .reverse()
+            .find((ev) => ev.toStatus === step.status);
 
           const lineColor = isCompleted
             ? "bg-primary"
             : isCurrent
               ? "bg-accent"
               : "bg-border";
+
+          const metaText = matchingEvent
+            ? formatEventDate(matchingEvent.createdAt)
+            : isCompleted || isCurrent
+              ? step.meta
+              : "Pendiente";
 
           return (
             <li key={step.status} className="flex gap-md items-start">
@@ -66,17 +89,26 @@ export function ReportTimeline({
                 {!isLast && <span className={`w-0.5 h-8 ${lineColor}`} />}
               </div>
 
-              <div className={`${isLast ? "" : "pb-md"} flex-1 flex items-baseline justify-between gap-sm`}>
-                <span
-                  className={`font-title text-title-md ${
-                    isCompleted || isCurrent ? "text-on-surface" : "text-on-surface-variant"
-                  }`}
-                >
-                  {step.label}
-                </span>
-                <span className="font-body text-body-md text-on-surface-variant tabular-nums shrink-0">
-                  {isCompleted || isCurrent ? step.meta : "Pendiente"}
-                </span>
+              <div
+                className={`${isLast ? "" : "pb-md"} flex-1 flex flex-col gap-xs min-w-0`}
+              >
+                <div className="flex items-baseline justify-between gap-sm">
+                  <span
+                    className={`font-title text-title-md ${
+                      isCompleted || isCurrent ? "text-on-surface" : "text-on-surface-variant"
+                    }`}
+                  >
+                    {step.label}
+                  </span>
+                  <span className="font-body text-body-md text-on-surface-variant tabular-nums shrink-0">
+                    {metaText}
+                  </span>
+                </div>
+                {matchingEvent?.note && (
+                  <p className="font-body text-body-md text-on-surface-variant text-pretty">
+                    {matchingEvent.actorName}: {matchingEvent.note}
+                  </p>
+                )}
               </div>
             </li>
           );

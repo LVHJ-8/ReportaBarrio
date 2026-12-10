@@ -8,7 +8,7 @@ import {
   signOutUser,
   subscribeAuthState,
 } from "@/lib/firebase/auth";
-import { isFirebaseConfigured } from "@/lib/firebase/config";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase/config";
 
 interface AuthContextValue {
   user: User | null;
@@ -72,8 +72,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [configured, loadProfile]);
 
   const refreshProfile = useCallback(async () => {
-    await loadProfile(user);
-  }, [loadProfile, user]);
+    const activeUser = configured ? getFirebaseAuth().currentUser ?? user : user;
+    await loadProfile(activeUser);
+  }, [configured, loadProfile, user]);
 
   const handleSignOut = useCallback(async () => {
     if (!configured) return;

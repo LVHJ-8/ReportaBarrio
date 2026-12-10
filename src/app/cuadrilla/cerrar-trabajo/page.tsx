@@ -21,6 +21,7 @@ function CerrarTrabajoContent() {
   const [report, setReport] = useState<ReportRecord | null>(
     staticFallback ? mapMockItemToReportRecord(staticFallback) : null
   );
+  const [loading, setLoading] = useState(!staticFallback);
   const [selectedMaterials, setSelectedMaterials] = useState<string[]>(["Asfalto", "Cono"]);
   const [afterPhotoFile, setAfterPhotoFile] = useState<File | null>(null);
   const [afterPhotoPreview, setAfterPhotoPreview] = useState<string | null>(null);
@@ -36,9 +37,11 @@ function CerrarTrabajoContent() {
       decodeURIComponent(rawId),
       (record) => {
         setReport(record);
+        setLoading(false);
       },
       (err) => {
         setErrorMessage(err.message || "Error al cargar el reporte.");
+        setLoading(false);
       }
     );
 
@@ -114,6 +117,15 @@ function CerrarTrabajoContent() {
   }
 
   const reportSlug = report?.id ?? rawId;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full bg-background flex flex-col items-center justify-center px-lg max-w-md mx-auto gap-md">
+        <div className="w-10 h-10 rounded-full border-4 border-primary-container border-t-primary animate-spin" />
+        <p className="font-body text-body-md text-on-surface-variant">Cargando reporte…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">

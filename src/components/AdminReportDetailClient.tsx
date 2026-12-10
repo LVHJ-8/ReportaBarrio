@@ -14,8 +14,13 @@ import {
   type ReportPriority,
   type ReportRecord,
   type ReportStatus,
+  type TimelineEventRecord,
 } from "@/domain/report";
-import { subscribeReportById, updateReportByAdmin } from "@/lib/firebase/reportsRepository";
+import {
+  subscribeReportById,
+  subscribeReportTimeline,
+  updateReportByAdmin,
+} from "@/lib/firebase/reportsRepository";
 import { findReportByIdOrSlug, mapMockItemToReportRecord } from "@/lib/mockData";
 
 function AdminReportDetailBody({ id }: { id: string }) {
@@ -24,6 +29,7 @@ function AdminReportDetailBody({ id }: { id: string }) {
   const [report, setReport] = useState<ReportRecord | null>(
     staticFallback ? mapMockItemToReportRecord(staticFallback) : null
   );
+  const [timelineEvents, setTimelineEvents] = useState<TimelineEventRecord[]>([]);
   const [loading, setLoading] = useState(!staticFallback);
   const [mainImage, setMainImage] = useState<string>(
     staticFallback ? staticFallback.gallery[0] ?? staticFallback.image : ""
@@ -41,8 +47,9 @@ function AdminReportDetailBody({ id }: { id: string }) {
   useEffect(() => {
     if (staticFallback) return;
 
-    const unsubscribe = subscribeReportById(
-      decodeURIComponent(id),
+    const cleanId = decodeURIComponent(id);
+    const unsubReport = subscribeReportById(
+      cleanId,
       (record) => {
         setReport(record);
         setLoading(false);
@@ -60,7 +67,14 @@ function AdminReportDetailBody({ id }: { id: string }) {
       }
     );
 
-    return () => unsubscribe();
+    const unsubTimeline = subscribeReportTimeline(cleanId, (events) => {
+      setTimelineEvents(events);
+    });
+
+    return () => {
+      unsubReport();
+      unsubTimeline();
+    };
   }, [id, staticFallback]);
 
   async function handleSave(e: FormEvent) {
@@ -136,10 +150,11 @@ function AdminReportDetailBody({ id }: { id: string }) {
     );
   }
 
-  const photos = [report.beforeImageUrl, report.afterImageUrl].filter(
-    (url): url is string => Boolean(url)
-  );
-  const currentPreview = mainImage || photos[0] || "";
+  const photoEntries = [
+    ...(report.beforeImageUrl ? [{ src: report.beforeImageUrl, label: "Antes" }] : []),
+    ...(report.afterImageUrl ? [{ src: report.afterImageUrl, label: "Después" }] : []),
+  ];
+  const currentPreview = mainImage || photoEntries[0]?.src || "";
   const initials =
     report.reporterName
       .split(" ")
@@ -180,25 +195,28 @@ function AdminReportDetailBody({ id }: { id: string }) {
                 )}
               </div>
 
-              {photos.length > 0 && (
+              {photoEntries.length > 0 && (
                 <div className="flex items-center gap-md">
-                  {photos.map((src, index) => {
-                    const selected = currentPreview === src;
-                    const label = index === 0 && report.beforeImageUrl === src ? "Antes" : "Después";
+                  {photoEntries.map((entry, index) => {
+                    const selected = currentPreview === entry.src;
                     return (
                       <button
-                        key={`${label}-${index}`}
+                        key={`${entry.label}-${index}`}
                         type="button"
-                        onClick={() => setMainImage(src)}
+                        onClick={() => setMainImage(entry.src)}
                         className={`relative w-24 h-16 rounded-sm overflow-hidden shrink-0 ${
                           selected
                             ? "border-2 border-primary"
                             : "border border-border hover:border-primary"
                         }`}
                       >
-                        <img src={src} alt={label} className="w-full h-full object-cover" />
+                        <img
+                          src={entry.src}
+                          alt={entry.label}
+                          className="w-full h-full object-cover"
+                        />
                         <span className="absolute bottom-xs left-xs bg-surface/90 text-on-surface rounded-sm px-xs font-label text-label-sm">
-                          {label}
+                          {entry.label}
                         </span>
                       </button>
                     );
@@ -268,6 +286,7 @@ function AdminReportDetailBody({ id }: { id: string }) {
             <ReportTimeline
               title="Historial de estados"
               currentStatus={status}
+              events={timelineEvents}
               assignedLabel={
                 assignedCrewId
                   ? `Asignado a ${

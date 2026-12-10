@@ -12,11 +12,18 @@ function CuadrillaMapaContent() {
   const { profile } = useAuth();
   const crewId = profile?.crewId ?? "norte";
   const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = subscribeReportsByCrew(crewId, (items) => {
-      setReports(items);
-    });
+    setLoading(true);
+    const unsubscribe = subscribeReportsByCrew(
+      crewId,
+      (items) => {
+        setReports(items);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
     return () => unsubscribe();
   }, [crewId]);
 
@@ -25,7 +32,9 @@ function CuadrillaMapaContent() {
       navItems={crewNavItems("mapa")}
       navAriaLabel="Navegación de cuadrilla"
       detailBasePath="/cuadrilla/asignaciones"
-      reports={reports.length > 0 ? reports : undefined}
+      reports={reports}
+      loading={loading}
+      emptyMessage="No hay reportes asignados a esta cuadrilla en el mapa."
     />
   );
 }

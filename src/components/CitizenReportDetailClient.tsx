@@ -6,8 +6,8 @@ import { CivicMap } from "@/components/CivicMap";
 import { ReportTimeline } from "@/components/ReportTimeline";
 import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
-import type { ReportRecord } from "@/domain/report";
-import { subscribeReportById } from "@/lib/firebase/reportsRepository";
+import type { ReportRecord, TimelineEventRecord } from "@/domain/report";
+import { subscribeReportById, subscribeReportTimeline } from "@/lib/firebase/reportsRepository";
 import { findReportByIdOrSlug, mapMockItemToReportRecord } from "@/lib/mockData";
 
 function formatDisplayDate(isoOrLabel: string): string {
@@ -25,6 +25,7 @@ function ReportDetailBody({ id }: { id: string }) {
   const [report, setReport] = useState<ReportRecord | null>(
     staticFallback ? mapMockItemToReportRecord(staticFallback) : null
   );
+  const [timelineEvents, setTimelineEvents] = useState<TimelineEventRecord[]>([]);
   const [loading, setLoading] = useState(!staticFallback);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
@@ -36,8 +37,9 @@ function ReportDetailBody({ id }: { id: string }) {
   useEffect(() => {
     if (staticFallback) return;
 
-    const unsubscribe = subscribeReportById(
-      decodeURIComponent(id),
+    const cleanId = decodeURIComponent(id);
+    const unsubReport = subscribeReportById(
+      cleanId,
       (record) => {
         setReport(record);
         setLoading(false);
@@ -48,7 +50,14 @@ function ReportDetailBody({ id }: { id: string }) {
       }
     );
 
-    return () => unsubscribe();
+    const unsubTimeline = subscribeReportTimeline(cleanId, (events) => {
+      setTimelineEvents(events);
+    });
+
+    return () => {
+      unsubReport();
+      unsubTimeline();
+    };
   }, [id, staticFallback]);
 
   if (loading) {
@@ -167,6 +176,7 @@ function ReportDetailBody({ id }: { id: string }) {
           title="Seguimiento del reporte"
           currentStatus={report.status}
           createdAtLabel={createdDate}
+          events={timelineEvents}
           assignedLabel={
             report.crewName === "Sin asignar"
               ? "Pendiente de asignación"

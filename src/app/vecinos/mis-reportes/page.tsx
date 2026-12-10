@@ -68,7 +68,7 @@ function MisReportesContent() {
           <h1 className="font-headline text-headline-lg text-on-surface">Mis reportes</h1>
           <div className="flex items-center gap-sm">
             <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-              {visibleReports.length} activos
+              {visibleReports.length} reportes
             </span>
             <button
               type="button"

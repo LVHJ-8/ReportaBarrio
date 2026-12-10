@@ -7,7 +7,6 @@ import { MobileBottomNav, type NavTabItem } from "@/components/MobileBottomNav";
 import { StatusChip } from "@/components/StatusChip";
 import type { ReportRecord } from "@/domain/report";
 import { DEFAULT_MAP_CENTER, resolveSafeCoordinates } from "@/lib/maps/mapConfig";
-import { ADMIN_REPORTS, mapMockItemToReportRecord } from "@/lib/mockData";
 
 const CATEGORIES = [
   { label: "Todos", types: null },
@@ -16,21 +15,23 @@ const CATEGORIES = [
   { label: "Desagües", types: ["Desagüe"] },
 ] as const;
 
-const DEFAULT_RECORDS: ReportRecord[] = ADMIN_REPORTS.map(mapMockItemToReportRecord);
-
 export function MobileReportMap({
   navItems,
   navAriaLabel = "Navegación principal",
   detailBasePath,
-  reports = DEFAULT_RECORDS,
+  reports = [],
+  loading = false,
+  emptyMessage = "No hay reportes registrados en el mapa.",
 }: {
   navItems: NavTabItem[];
   navAriaLabel?: string;
   detailBasePath: string;
   reports?: ReportRecord[];
+  loading?: boolean;
+  emptyMessage?: string;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("Todos");
-  const [selectedId, setSelectedId] = useState<string>(reports[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [customCenter, setCustomCenter] = useState<[number, number] | null>(null);
 
@@ -52,7 +53,7 @@ export function MobileReportMap({
   const selectedReport =
     visibleReports.find((r) => r.id === selectedId) ??
     visibleReports[0] ??
-    reports[0];
+    null;
 
   const pins: CivicMapPin[] = useMemo(
     () =>
@@ -150,21 +151,27 @@ export function MobileReportMap({
           </div>
         </header>
 
-        {selectedReport && (
-          <div className="absolute bottom-lg left-lg right-lg z-20 flex flex-col gap-md pointer-events-none">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                aria-label="Mi ubicación"
-                onClick={handleLocateUser}
-                className="pointer-events-auto inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface text-on-surface border border-border shadow-md hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
-              >
-                <span className="material-symbols-outlined text-2xl" aria-hidden="true">
-                  my_location
-                </span>
-              </button>
-            </div>
+        <div className="absolute bottom-lg left-lg right-lg z-20 flex flex-col gap-md pointer-events-none">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              aria-label="Mi ubicación"
+              onClick={handleLocateUser}
+              className="pointer-events-auto inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface text-on-surface border border-border shadow-md hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-2xl" aria-hidden="true">
+                my_location
+              </span>
+            </button>
+          </div>
 
+          {loading ? (
+            <div className="pointer-events-auto bg-surface border border-border rounded-md p-lg shadow-lg text-center">
+              <p className="font-body text-body-md text-on-surface-variant">
+                Cargando reportes del mapa…
+              </p>
+            </div>
+          ) : selectedReport ? (
             <article className="pointer-events-auto bg-surface border border-border rounded-md p-lg shadow-lg flex flex-col gap-md">
               <div className="flex items-start gap-md">
                 {selectedReport.beforeImageUrl ? (
@@ -201,8 +208,12 @@ export function MobileReportMap({
                 <span className="font-label text-label-lg">Ver detalle</span>
               </Link>
             </article>
-          </div>
-        )}
+          ) : (
+            <div className="pointer-events-auto bg-surface border border-border rounded-md p-lg shadow-lg text-center">
+              <p className="font-body text-body-md text-on-surface-variant">{emptyMessage}</p>
+            </div>
+          )}
+        </div>
       </main>
 
       <MobileBottomNav items={navItems} ariaLabel={navAriaLabel} />
