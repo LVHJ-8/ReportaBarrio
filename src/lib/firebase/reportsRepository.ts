@@ -341,6 +341,7 @@ export async function updateReportByAdmin(params: {
   currentStatus: ReportStatus;
   nextStatus: ReportStatus;
   currentPriority?: ReportPriority;
+  previousCrewId?: string | null;
   assignedCrewId: string | null;
   priority: ReportPriority;
   zone?: string;
@@ -369,6 +370,8 @@ export async function updateReportByAdmin(params: {
   });
 
   const statusChanged = params.currentStatus !== params.nextStatus;
+  const crewChanged =
+    params.previousCrewId !== undefined && params.previousCrewId !== params.assignedCrewId;
   const priorityChanged =
     params.currentPriority !== undefined && params.currentPriority !== params.priority;
   const notesChanged =
@@ -376,12 +379,18 @@ export async function updateReportByAdmin(params: {
       ? trimmedNotes !== params.previousNotes.trim()
       : Boolean(trimmedNotes);
 
-  if (statusChanged || priorityChanged || notesChanged) {
-    const fallbackNote = statusChanged
-      ? `Asignado a ${crewName}`
-      : priorityChanged
-        ? `Prioridad actualizada a ${params.priority}`
-        : trimmedNotes;
+  if (statusChanged || crewChanged || priorityChanged || notesChanged) {
+    const fallbackNote = crewChanged
+      ? params.assignedCrewId
+        ? params.previousCrewId
+          ? `Reasignado a ${crewName}`
+          : `Asignado a ${crewName}`
+        : "Desasignado de cuadrilla; devuelto a revisión"
+      : statusChanged
+        ? `Asignado a ${crewName}`
+        : priorityChanged
+          ? `Prioridad actualizada a ${params.priority}`
+          : trimmedNotes;
 
     await addDoc(collection(reportRef, "timeline"), {
       fromStatus: params.currentStatus,
@@ -392,7 +401,7 @@ export async function updateReportByAdmin(params: {
     });
   }
 
-  if (statusChanged) {
+  if (statusChanged || crewChanged) {
     await notifyReporterSafely({
       reporterId: params.reporterId,
       reportId: params.reportId,
@@ -402,6 +411,38 @@ export async function updateReportByAdmin(params: {
       crewName,
     });
   }
+}
+
+/** Assigns, reassigns, or unassigns a crew for a report and syncs status, Cusco zone, timeline, and notification. */
+export async function assignReportCrewByAdmin(params: {
+  report: ReportRecord;
+  nextCrewId: string | null;
+  actorName: string;
+}): Promise<void> {
+  const { report, nextCrewId, actorName } = params;
+  const nextStatus: ReportStatus =
+    report.status === "Resuelto"
+      ? "Resuelto"
+      : nextCrewId
+        ? "Asignado"
+        : "En revisión";
+
+  await updateReportByAdmin({
+    reportId: report.id,
+    currentStatus: report.status,
+    nextStatus,
+    currentPriority: report.priority,
+    previousCrewId: report.assignedCrewId,
+    assignedCrewId: nextCrewId,
+    priority: report.priority,
+    zone: normalizeCuscoZone(report.location.zone),
+    notes: report.notes ?? "",
+    previousNotes: report.notes ?? "",
+    actorName,
+    reporterId: report.reporterId,
+    reportCode: report.code,
+    reportTitle: report.title,
+  });
 }
 
 /** Deletes a report and its timeline subcollection in a Firestore batch (admin only). */
