@@ -1,13 +1,16 @@
 import { deleteApp, initializeApp } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type Unsubscribe,
   type User,
@@ -20,9 +23,17 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from "firebase/firestore";
-import { normalizeUserRole, type UserProfile } from "@/domain/report";
+import {
+  ChangePasswordInputSchema,
+  normalizeUserRole,
+  UpdateProfileInputSchema,
+  type ChangePasswordInput,
+  type UpdateProfileInput,
+  type UserProfile,
+} from "@/domain/report";
 import { getFirebaseAuth, getFirestoreDb, getPublicFirebaseConfig } from "./config";
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
@@ -197,6 +208,57 @@ export async function sendResetPassword(email: string): Promise<void> {
   await sendPasswordResetEmail(getFirebaseAuth(), email.trim());
 }
 
+/** Updates the authenticated user's profile in Firebase Auth and Firestore `users/{uid}`. */
+export async function updateUserProfileData(
+  user: User,
+  input: UpdateProfileInput
+): Promise<void> {
+  const parsed = UpdateProfileInputSchema.parse(input);
+  await updateProfile(user, { displayName: parsed.name });
+
+  const db = getFirestoreDb();
+  const userRef = doc(db, "users", user.uid);
+  const existing = await getDoc(userRef);
+
+  if (existing.exists()) {
+    await updateDoc(userRef, {
+      nombre: parsed.name,
+      name: parsed.name,
+      phone: parsed.phone,
+      zone: parsed.zone,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(userRef, {
+      uid: user.uid,
+      email: user.email ?? "",
+      nombre: parsed.name,
+      name: parsed.name,
+      phone: parsed.phone,
+      fotoUrl: user.photoURL ?? "",
+      role: "vecino",
+      zone: parsed.zone,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+/** Reauthenticates with current password and updates the user's Firebase Auth password. */
+export async function changeUserPassword(
+  user: User,
+  input: ChangePasswordInput
+): Promise<void> {
+  const parsed = ChangePasswordInputSchema.parse(input);
+  if (!user.email) {
+    throw new Error("Tu cuenta no tiene un correo electrónico asociado.");
+  }
+
+  const credential = EmailAuthProvider.credential(user.email, parsed.currentPassword);
+  await reauthenticateWithCredential(user, credential);
+  await updatePassword(user, parsed.newPassword);
+}
+
 /** Reads `users/{uid}` from Firestore and falls back to Custom Claims or Auth fields. */
 export async function resolveUserSessionProfile(user: User): Promise<UserProfile> {
   const token = await user.getIdTokenResult();
@@ -263,6 +325,8 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
       return "Se cerró la ventana de Google antes de completar el ingreso.";
     case "auth/popup-blocked":
       return "El navegador bloqueó la ventana emergente de Google. Permite popups e inténtalo de nuevo.";
+    case "auth/requires-recent-login":
+      return "Por seguridad, vuelve a iniciar sesión antes de cambiar tu contraseña.";
     default:
       return error instanceof Error && error.message
         ? error.message

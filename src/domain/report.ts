@@ -26,6 +26,30 @@ export type ReportType = (typeof REPORT_TYPES)[number];
 export const USER_ROLES = ["citizen", "crew", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const UpdateProfileInputSchema = z.object({
+  name: z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres").max(120),
+  phone: z.string().trim().max(20).default(""),
+  zone: z.string().trim().min(2, "Selecciona una zona válida"),
+});
+
+export type UpdateProfileInput = z.infer<typeof UpdateProfileInputSchema>;
+
+export const ChangePasswordInputSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Ingresa tu contraseña actual"),
+    newPassword: z
+      .string()
+      .min(8, "La nueva contraseña debe tener al menos 8 caracteres")
+      .max(128),
+    confirmPassword: z.string().min(1, "Confirma tu nueva contraseña"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Las contraseñas nuevas no coinciden.",
+    path: ["confirmPassword"],
+  });
+
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;
+
 export interface UserProfile {
   uid: string;
   name: string;
