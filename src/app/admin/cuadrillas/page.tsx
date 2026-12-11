@@ -14,6 +14,7 @@ import {
   getAssignableReportsForCrew,
   getCrewNameById,
   getCrewPrimaryDistricts,
+  getMemberCandidatesForCrew,
   getZoneFilterOptions,
   getZoneSelectOptions,
   normalizeCuscoZone,
@@ -21,6 +22,7 @@ import {
   type UserProfile,
 } from "@/domain/report";
 import {
+  assignUserToCrewByAdmin,
   createCrewAccountByAdmin,
   getFirebaseAuthErrorMessage,
   promoteCitizenToCrewByAdmin,
@@ -60,10 +62,15 @@ function AdminCuadrillasContent() {
   const [promoteError, setPromoteError] = useState<string | null>(null);
   const [promoteSuccess, setPromoteSuccess] = useState<string | null>(null);
 
-  // Filters, member zone edits, and report assignment state
+  // Filters, member management, and report assignment state
   const [zoneFilter, setZoneFilter] = useState<string>("Todas las zonas");
   const [updatingMemberUid, setUpdatingMemberUid] = useState<string | null>(null);
   const [memberZoneMessage, setMemberZoneMessage] = useState<string | null>(null);
+  const [memberActionError, setMemberActionError] = useState<string | null>(null);
+  const [memberCandidateSearch, setMemberCandidateSearch] = useState("");
+  const [selectedCandidateUid, setSelectedCandidateUid] = useState("");
+  const [candidateZone, setCandidateZone] = useState<string>(DEFAULT_CUSCO_DISTRICT);
+  const [assigningMember, setAssigningMember] = useState(false);
   const [assignSearch, setAssignSearch] = useState("");
   const [actingReportId, setActingReportId] = useState<string | null>(null);
   const [assignmentFeedback, setAssignmentFeedback] = useState<string | null>(null);
@@ -149,6 +156,31 @@ function AdminCuadrillasContent() {
         normalizeCuscoZone(c.zone).toLowerCase().includes(q)
     );
   }, [citizenAccounts, citizenSearch]);
+
+  const memberCandidates = useMemo(
+    () =>
+      getMemberCandidatesForCrew(
+        crewAccounts,
+        citizenAccounts,
+        selectedCrew.key,
+        selectedCrew.firebaseAccounts.map((acc) => acc.zone),
+        memberCandidateSearch
+      ),
+    [citizenAccounts, crewAccounts, memberCandidateSearch, selectedCrew.firebaseAccounts, selectedCrew.key]
+  );
+
+  useEffect(() => {
+    if (memberCandidates.length === 0) {
+      setSelectedCandidateUid("");
+      return;
+    }
+    const stillVisible = memberCandidates.some((c) => c.user.uid === selectedCandidateUid);
+    if (!stillVisible) {
+      const first = memberCandidates[0].user;
+      setSelectedCandidateUid(first.uid);
+      setCandidateZone(normalizeCuscoZone(first.zone));
+    }
+  }, [memberCandidates, selectedCandidateUid]);
 
   useEffect(() => {
     if (filteredCitizens.length === 0) {
@@ -244,16 +276,77 @@ function AdminCuadrillasContent() {
   async function handleMemberZoneChange(uid: string, zone: string) {
     setUpdatingMemberUid(uid);
     setMemberZoneMessage(null);
+    setMemberActionError(null);
     const normalized = normalizeCuscoZone(zone);
     try {
       await updateUserZoneByAdmin(uid, normalized);
       setMemberZoneMessage(`Distrito actualizado a ${normalized}.`);
     } catch (error) {
-      setMemberZoneMessage(
+      setMemberActionError(
         error instanceof Error ? error.message : "No se pudo actualizar la zona del integrante."
       );
     } finally {
       setUpdatingMemberUid(null);
+    }
+  }
+
+  async function handleMoveMemberToCrew(member: UserProfile, targetCrewId: string) {
+    if (!targetCrewId || targetCrewId === member.crewId) return;
+    setUpdatingMemberUid(member.uid);
+    setMemberZoneMessage(null);
+    setMemberActionError(null);
+    const normalizedZone = normalizeCuscoZone(member.zone);
+    try {
+      await assignUserToCrewByAdmin({
+        uid: member.uid,
+        crewId: targetCrewId,
+        zone: normalizedZone,
+      });
+      setMemberZoneMessage(
+        `${member.name} movido a ${getCrewNameById(targetCrewId)} (${normalizedZone}).`
+      );
+    } catch (error) {
+      setMemberActionError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo reasignar al integrante de cuadrilla."
+      );
+    } finally {
+      setUpdatingMemberUid(null);
+    }
+  }
+
+  async function handleAssignOrMoveCandidateToSelectedCrew(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedCandidateUid) return;
+
+    const candidateEntry = memberCandidates.find((c) => c.user.uid === selectedCandidateUid);
+    if (!candidateEntry) return;
+
+    const normalizedZone = normalizeCuscoZone(candidateZone);
+    setAssigningMember(true);
+    setMemberZoneMessage(null);
+    setMemberActionError(null);
+    try {
+      await assignUserToCrewByAdmin({
+        uid: selectedCandidateUid,
+        crewId: selectedCrew.key,
+        zone: normalizedZone,
+      });
+      setMemberZoneMessage(
+        candidateEntry.isCurrentCrewMember
+          ? `${candidateEntry.user.name} movido a ${selectedCrew.name} (${normalizedZone}).`
+          : `${candidateEntry.user.name} promovido e incorporado a ${selectedCrew.name} (${normalizedZone}).`
+      );
+      setMemberCandidateSearch("");
+    } catch (error) {
+      setMemberActionError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo asignar el integrante a la cuadrilla."
+      );
+    } finally {
+      setAssigningMember(false);
     }
   }
 
@@ -776,17 +869,103 @@ function AdminCuadrillasContent() {
                 <h3 className="font-title text-title-md text-on-surface">
                   Integrantes ({selectedCrew.firebaseAccounts.length})
                 </h3>
-                {memberZoneMessage && (
-                  <span className="font-label text-label-sm text-primary">
-                    {memberZoneMessage}
-                  </span>
-                )}
               </div>
+
+              {memberActionError && (
+                <div
+                  role="alert"
+                  className="bg-error-container text-on-error-container border border-error/30 rounded-md px-md py-sm font-body text-body-sm"
+                >
+                  {memberActionError}
+                </div>
+              )}
+
+              {memberZoneMessage && (
+                <div
+                  role="status"
+                  className="bg-success-container text-on-success-container border border-success/30 rounded-md px-md py-sm font-body text-body-sm"
+                >
+                  {memberZoneMessage}
+                </div>
+              )}
+
+              <form
+                onSubmit={handleAssignOrMoveCandidateToSelectedCrew}
+                className="p-md rounded-md border border-border bg-background/50 flex flex-col gap-sm"
+              >
+                <span className="font-label text-label-sm text-on-surface">
+                  Asignar o mover integrante a {selectedCrew.name}
+                </span>
+
+                <input
+                  type="search"
+                  value={memberCandidateSearch}
+                  onChange={(e) => setMemberCandidateSearch(e.target.value)}
+                  placeholder="Buscar vecino u operador de otra cuadrilla…"
+                  aria-label="Buscar usuario vecino u operador para asignar a la cuadrilla"
+                  className="w-full bg-surface text-on-surface border border-border rounded-sm px-sm py-xs font-body text-body-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+
+                <select
+                  aria-label={`Seleccionar usuario para asignar o mover a ${selectedCrew.name}`}
+                  value={selectedCandidateUid}
+                  onChange={(e) => {
+                    const uid = e.target.value;
+                    setSelectedCandidateUid(uid);
+                    const match = memberCandidates.find((c) => c.user.uid === uid);
+                    if (match) {
+                      setCandidateZone(normalizeCuscoZone(match.user.zone));
+                    }
+                  }}
+                  className="w-full bg-surface border border-border rounded-sm px-sm py-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                >
+                  {memberCandidates.length === 0 ? (
+                    <option value="">No hay vecinos ni operadores disponibles</option>
+                  ) : (
+                    memberCandidates.map(({ user: candidate, isCurrentCrewMember, isPriorityDistrict }) => {
+                      const source = isCurrentCrewMember
+                        ? getCrewNameById(candidate.crewId)
+                        : "Vecino";
+                      const district = normalizeCuscoZone(candidate.zone);
+                      const prioritySuffix = isPriorityDistrict ? " ★ Su distrito" : "";
+                      return (
+                        <option key={candidate.uid} value={candidate.uid}>
+                          {candidate.name} · {source} · {district}
+                          {prioritySuffix}
+                        </option>
+                      );
+                    })
+                  )}
+                </select>
+
+                <div className="flex items-center gap-xs">
+                  <select
+                    aria-label="Distrito de Cusco para asignar integrante"
+                    value={candidateZone}
+                    onChange={(e) => setCandidateZone(e.target.value)}
+                    className="flex-1 min-w-0 bg-surface border border-border rounded-sm px-sm py-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  >
+                    {CUSCO_DISTRICTS.map((district) => (
+                      <option key={district} value={district}>
+                        {district}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="submit"
+                    disabled={assigningMember || !selectedCandidateUid}
+                    className="shrink-0 rounded-lg bg-primary text-on-primary px-md py-xs font-label text-label-sm hover:opacity-95 disabled:opacity-60 transition-opacity"
+                  >
+                    {assigningMember ? "Guardando…" : "Asignar / Mover"}
+                  </button>
+                </div>
+              </form>
 
               {selectedCrew.firebaseAccounts.length === 0 ? (
                 <p className="font-body text-body-md text-on-surface-variant p-md rounded-sm bg-surface-subtle">
-                  Sin cuentas registradas para esta cuadrilla. Usa «Promover vecino» o «+ Crear
-                  cuenta cuadrilla» para agregar un integrante.
+                  Sin cuentas registradas para esta cuadrilla. Usa el selector de arriba, «Promover
+                  vecino» o «+ Crear cuenta cuadrilla» para agregar un integrante.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-sm">
@@ -837,6 +1016,25 @@ function AdminCuadrillasContent() {
                             {getZoneSelectOptions(normalizedAccZone).map((district) => (
                               <option key={district} value={district}>
                                 {district}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="flex items-center justify-between gap-sm">
+                          <span className="font-label text-label-sm text-on-surface-variant shrink-0">
+                            Cuadrilla:
+                          </span>
+                          <select
+                            aria-label={`Mover ${acc.name} a otra cuadrilla`}
+                            disabled={updatingMemberUid === acc.uid}
+                            value={acc.crewId ?? selectedCrew.key}
+                            onChange={(e) => void handleMoveMemberToCrew(acc, e.target.value)}
+                            className="flex-1 bg-surface border border-border rounded-sm px-sm py-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-60"
+                          >
+                            {CREW_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.name}
                               </option>
                             ))}
                           </select>

@@ -11,6 +11,7 @@ import {
   getCrewNameById,
   getCrewPrimaryDistricts,
   getHomeRouteForRole,
+  getMemberCandidatesForCrew,
   getRoleLabel,
   getZoneFilterOptions,
   getZoneSelectOptions,
@@ -213,5 +214,66 @@ describe("domain report rules", () => {
 
     const searchFiltered = getAssignableReportsForCrew(sampleReports, "sur", [], "wanchaq");
     expect(searchFiltered.map((entry) => entry.report.id)).toEqual(["r1"]);
+  });
+
+  it("collects crew-transfer and citizen-promotion candidates excluding current crew members", () => {
+    const crewAccounts = [
+      {
+        uid: "u1",
+        name: "Ana Operaria",
+        email: "ana@cusco.gob.pe",
+        zone: "Santiago",
+        role: "crew" as const,
+        crewId: "sur",
+      },
+      {
+        uid: "u2",
+        name: "Luis Norte",
+        email: "luis@cusco.gob.pe",
+        zone: "Cusco (Centro Histórico)",
+        role: "crew" as const,
+        crewId: "norte",
+      },
+      {
+        uid: "u3",
+        name: "Marco Alumbrado",
+        email: "marco@cusco.gob.pe",
+        zone: "Santiago",
+        role: "crew" as const,
+        crewId: "alumbrado",
+      },
+    ];
+    const citizenAccounts = [
+      {
+        uid: "c1",
+        name: "Rosa Vecina",
+        email: "rosa@correo.pe",
+        zone: "San Jerónimo",
+        role: "citizen" as const,
+      },
+      {
+        uid: "c2",
+        name: "Beto Vecino",
+        email: "beto@correo.pe",
+        zone: "Lince Norte",
+        role: "citizen" as const,
+      },
+    ];
+
+    const candidates = getMemberCandidatesForCrew(crewAccounts, citizenAccounts, "sur");
+    expect(candidates.map((c) => c.user.uid)).toEqual(["u3", "u2", "c1", "c2"]);
+    expect(candidates[0].isCurrentCrewMember).toBe(true);
+    expect(candidates[0].isPriorityDistrict).toBe(true);
+    expect(candidates[2].isCurrentCrewMember).toBe(false);
+    expect(candidates[2].isPriorityDistrict).toBe(true);
+
+    const byDistrictSearch = getMemberCandidatesForCrew(
+      crewAccounts,
+      citizenAccounts,
+      "sur",
+      [],
+      "centro histórico"
+    );
+    expect(byDistrictSearch.map((c) => c.user.uid)).toEqual(["u2", "c2"]);
   });
 });

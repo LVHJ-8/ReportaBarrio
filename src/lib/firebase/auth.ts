@@ -177,11 +177,14 @@ export async function updateUserZoneByAdmin(uid: string, zone: string): Promise<
   });
 }
 
-/** Promotes an existing citizen (`vecino`) user to `cuadrilla` in Firestore `users/{uid}` (admin action). */
-export async function promoteCitizenToCrewByAdmin(params: {
+/**
+ * Assigns or moves an existing user (either promoting a `vecino` or reassigning a `cuadrilla`
+ * member) to `crewId` with a normalized Cusco district in Firestore `users/{uid}` (admin action).
+ */
+export async function assignUserToCrewByAdmin(params: {
   uid: string;
   crewId: string;
-  zone: string;
+  zone?: string;
 }): Promise<void> {
   const cleanCrewId = params.crewId.trim();
   if (!cleanCrewId) {
@@ -194,6 +197,15 @@ export async function promoteCitizenToCrewByAdmin(params: {
     zone: normalizedZone,
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Promotes an existing citizen (`vecino`) user to `cuadrilla` in Firestore `users/{uid}` (admin action). */
+export async function promoteCitizenToCrewByAdmin(params: {
+  uid: string;
+  crewId: string;
+  zone: string;
+}): Promise<void> {
+  return assignUserToCrewByAdmin(params);
 }
 
 function mapUserDocToProfile(id: string, data: Record<string, unknown>, fallbackName: string): UserProfile {
@@ -224,9 +236,9 @@ export function subscribeCrewAccounts(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items = snapshot.docs.map((item) =>
-        mapUserDocToProfile(item.id, item.data(), "Operario")
-      );
+      const items = snapshot.docs
+        .map((item) => mapUserDocToProfile(item.id, item.data(), "Operario"))
+        .sort((a, b) => a.name.localeCompare(b.name, "es"));
       onData(items);
     },
     (error) => onError?.(error)
