@@ -56,7 +56,9 @@ function CuadrillaPerfilContent() {
           <h1 className="font-headline text-headline-lg text-on-surface">
             {getCrewNameById(crewId)}
           </h1>
-          <span className="font-body text-body-md text-on-surface-variant">{crewMeta.zone}</span>
+          <span className="font-body text-body-md text-on-surface-variant">
+            {profile?.zone || crewMeta.zone}
+          </span>
         </div>
         <span
           className={`inline-flex items-center gap-xs ${crewMeta.statusContainer} rounded-full px-md py-xs shrink-0`}

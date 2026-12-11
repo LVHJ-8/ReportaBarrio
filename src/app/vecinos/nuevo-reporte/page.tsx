@@ -6,8 +6,14 @@ import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { CivicMap } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
-import { CreateReportInputSchema, type ReportType } from "@/domain/report";
+import {
+  CreateReportInputSchema,
+  CUSCO_DISTRICTS,
+  DEFAULT_CUSCO_DISTRICT,
+  type ReportType,
+} from "@/domain/report";
 import { createReport } from "@/lib/firebase/reportsRepository";
+import { DEFAULT_MAP_CENTER } from "@/lib/maps/mapConfig";
 
 const DAMAGE_TYPES: Array<{ value: ReportType; icon: string }> = [
   { value: "Bache", icon: "warning" },
@@ -18,21 +24,19 @@ const DAMAGE_TYPES: Array<{ value: ReportType; icon: string }> = [
   { value: "Otro", icon: "more_horiz" },
 ];
 
-const ZONES = ["Lince Norte", "Lince Sur", "Cercado", "Magdalena"] as const;
-
 function NuevoReporteContent() {
   const router = useRouter();
   const { user, profile } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedType, setSelectedType] = useState(DAMAGE_TYPES[0]);
-  const [address, setAddress] = useState("Av. Arequipa 1240, Lince");
-  const [zone, setZone] = useState<string>("Lince Norte");
+  const [address, setAddress] = useState("Av. El Sol 450, Cusco");
+  const [zone, setZone] = useState<string>(DEFAULT_CUSCO_DISTRICT);
   const [description, setDescription] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
-    lat: -12.0825,
-    lng: -77.0355,
+    lat: DEFAULT_MAP_CENTER[0],
+    lng: DEFAULT_MAP_CENTER[1],
   });
-  const [gpsStatus, setGpsStatus] = useState<string>("Ubicación predeterminada (Lince)");
+  const [gpsStatus, setGpsStatus] = useState<string>("Ubicación predeterminada (Cusco)");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -329,19 +333,19 @@ function NuevoReporteContent() {
                 minLength={3}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Av. Arequipa 1240, Lince"
+                placeholder="Av. El Sol 450, Cusco"
                 className="w-full bg-background text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </label>
 
             <label className="flex flex-col gap-xs">
-              <span className="font-label text-label-sm text-on-surface-variant">Zona</span>
+              <span className="font-label text-label-sm text-on-surface-variant">Distrito / Zona</span>
               <select
                 value={zone}
                 onChange={(e) => setZone(e.target.value)}
                 className="w-full bg-background text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
-                {ZONES.map((z) => (
+                {CUSCO_DISTRICTS.map((z) => (
                   <option key={z} value={z}>
                     {z}
                   </option>

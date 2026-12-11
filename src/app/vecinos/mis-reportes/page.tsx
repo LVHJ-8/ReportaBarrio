@@ -6,7 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { citizenNavItems, MobileBottomNav } from "@/components/MobileBottomNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
-import type { ReportRecord, ReportStatus } from "@/domain/report";
+import { getZoneFilterOptions, type ReportRecord, type ReportStatus } from "@/domain/report";
 import { subscribeNotifications } from "@/lib/firebase/notificationsRepository";
 import { subscribeReportsByReporter } from "@/lib/firebase/reportsRepository";
 
@@ -33,6 +33,7 @@ function formatRelativeDate(iso: string): string {
 function MisReportesContent() {
   const { user, signOut } = useAuth();
   const [activeFilter, setActiveFilter] = useState<"todos" | ReportStatus>("todos");
+  const [zoneFilter, setZoneFilter] = useState<string>("todas");
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loadingReports, setLoadingReports] = useState(true);
@@ -65,10 +66,13 @@ function MisReportesContent() {
     };
   }, [user]);
 
-  const visibleReports =
-    activeFilter === "todos"
-      ? reports
-      : reports.filter((r) => r.status === activeFilter);
+  const zoneOptions = getZoneFilterOptions(reports);
+
+  const visibleReports = reports.filter((r) => {
+    const matchStatus = activeFilter === "todos" || r.status === activeFilter;
+    const matchZone = zoneFilter === "todas" || r.location.zone === zoneFilter;
+    return matchStatus && matchZone;
+  });
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto relative">
@@ -132,6 +136,25 @@ function MisReportesContent() {
             );
           })}
         </div>
+
+        <label className="flex items-center justify-between gap-sm bg-background border border-border rounded-md px-md py-xs">
+          <span className="font-label text-label-sm text-on-surface-variant shrink-0">
+            Distrito:
+          </span>
+          <select
+            aria-label="Filtrar reportes por distrito o zona"
+            value={zoneFilter}
+            onChange={(e) => setZoneFilter(e.target.value)}
+            className="flex-1 bg-transparent border-0 py-xs font-label text-label-sm text-primary text-right focus:ring-0 focus:outline-none"
+          >
+            <option value="todas">Todas las zonas</option>
+            {zoneOptions.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
 
       <main className="flex-1 px-lg py-lg pb-28 flex flex-col gap-md">
@@ -166,14 +189,14 @@ function MisReportesContent() {
               assignment_add
             </span>
             <p className="font-title text-title-md text-on-surface">
-              {activeFilter === "todos"
+              {activeFilter === "todos" && zoneFilter === "todas"
                 ? "Aún no tienes reportes registrados"
-                : `Sin reportes con estado «${activeFilter}»`}
+                : "Sin reportes con estos filtros"}
             </p>
             <p className="font-body text-body-md text-on-surface-variant">
-              {activeFilter === "todos"
+              {activeFilter === "todos" && zoneFilter === "todas"
                 ? "Reporta un bache, luminaria o desagüe en tu barrio para seguir su atención en vivo."
-                : "Cambia el filtro o toca el botón + para avisar una nueva incidencia."}
+                : "Cambia el estado o distrito seleccionado, o toca el botón + para crear un nuevo reporte."}
             </p>
             <Link
               href="/vecinos/nuevo-reporte"
@@ -219,7 +242,9 @@ function MisReportesContent() {
                   <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                     location_on
                   </span>
-                  <span className="truncate">{report.location.address}</span>
+                  <span className="truncate">
+                    {report.location.address} · {report.location.zone}
+                  </span>
                 </p>
               </div>
             </Link>

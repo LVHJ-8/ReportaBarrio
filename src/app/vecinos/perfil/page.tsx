@@ -8,7 +8,9 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { RequireAuth } from "@/components/RequireAuth";
 import {
   ChangePasswordInputSchema,
+  DEFAULT_CUSCO_DISTRICT,
   getRoleLabel,
+  getZoneSelectOptions,
   UpdateProfileInputSchema,
 } from "@/domain/report";
 import {
@@ -20,8 +22,6 @@ import {
 
 type ActivePanel = "edit" | "password" | "help" | "terms" | null;
 
-const ZONE_OPTIONS = ["Lince", "Lince Norte", "Lince Sur", "Cercado", "Magdalena"];
-
 function PerfilContent() {
   const router = useRouter();
   const { profile, user, refreshProfile, signOut } = useAuth();
@@ -32,7 +32,7 @@ function PerfilContent() {
   const displayName = profile?.name ?? user?.displayName ?? "Vecino";
   const displayEmail = profile?.email ?? user?.email ?? "";
   const displayPhone = profile?.phone ?? "";
-  const displayZone = profile?.zone ?? "Lince";
+  const displayZone = profile?.zone ?? DEFAULT_CUSCO_DISTRICT;
   const roleLabel = getRoleLabel(profile?.role ?? "citizen");
   const hasPasswordProvider = Boolean(
     user?.providerData.some((provider) => provider.providerId === "password"),
@@ -66,7 +66,7 @@ function PerfilContent() {
   useEffect(() => {
     setNameInput(profile?.name ?? user?.displayName ?? "Vecino");
     setPhoneInput(profile?.phone ?? "");
-    setZoneInput(profile?.zone ?? "Lince");
+    setZoneInput(profile?.zone ?? DEFAULT_CUSCO_DISTRICT);
   }, [profile?.name, profile?.phone, profile?.zone, user?.displayName]);
 
   function togglePanel(panel: Exclude<ActivePanel, null>) {
@@ -178,9 +178,7 @@ function PerfilContent() {
     }
   }
 
-  const availableZones = ZONE_OPTIONS.includes(zoneInput)
-    ? ZONE_OPTIONS
-    : [zoneInput, ...ZONE_OPTIONS];
+  const availableZones = getZoneSelectOptions(zoneInput);
 
   return (
     <div className="min-h-screen w-full bg-background flex flex-col max-w-md mx-auto">

@@ -5,7 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
-import { computeReportStats, REPORT_TYPES, type ReportRecord } from "@/domain/report";
+import {
+  computeReportStats,
+  getZoneFilterOptions,
+  REPORT_TYPES,
+  type ReportRecord,
+} from "@/domain/report";
 import { subscribeAllReports } from "@/lib/firebase/reportsRepository";
 import { CREWS_DATA } from "@/lib/mockData";
 
@@ -22,6 +27,7 @@ function formatShortDate(iso: string): string {
 
 function AdminDashboardContent() {
   const [search, setSearch] = useState("");
+  const [zoneFilter, setZoneFilter] = useState("Todas las zonas");
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -41,7 +47,17 @@ function AdminDashboardContent() {
     return () => unsubscribe();
   }, []);
 
-  const stats = useMemo(() => computeReportStats(reports), [reports]);
+  const zoneOptions = useMemo(() => getZoneFilterOptions(reports), [reports]);
+
+  const zoneFilteredReports = useMemo(
+    () =>
+      zoneFilter === "Todas las zonas"
+        ? reports
+        : reports.filter((r) => r.location.zone === zoneFilter),
+    [reports, zoneFilter]
+  );
+
+  const stats = useMemo(() => computeReportStats(zoneFilteredReports), [zoneFilteredReports]);
 
   const kpiCards = useMemo(
     () => [
@@ -84,11 +100,11 @@ function AdminDashboardContent() {
   const damageBars = useMemo(() => {
     const maxCount = Math.max(
       1,
-      ...REPORT_TYPES.map((type) => reports.filter((r) => r.type === type).length)
+      ...REPORT_TYPES.map((type) => zoneFilteredReports.filter((r) => r.type === type).length)
     );
     const colors = ["bg-primary", "bg-accent", "bg-primary", "bg-recibido", "bg-warning", "bg-border-strong"];
     return REPORT_TYPES.slice(0, 5).map((type, idx) => {
-      const count = reports.filter((r) => r.type === type).length;
+      const count = zoneFilteredReports.filter((r) => r.type === type).length;
       const pct = Math.round((count / maxCount) * 100);
       return {
         label: type,
@@ -97,7 +113,7 @@ function AdminDashboardContent() {
         colorClass: colors[idx % colors.length],
       };
     });
-  }, [reports]);
+  }, [zoneFilteredReports]);
 
   const donutLegend = useMemo(() => {
     const total = Math.max(stats.total, 1);
@@ -133,18 +149,19 @@ function AdminDashboardContent() {
 
   const latestRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return reports
+    return zoneFilteredReports
       .filter((r) => {
         if (!q) return true;
         return (
           r.code.toLowerCase().includes(q) ||
           r.location.address.toLowerCase().includes(q) ||
+          r.location.zone.toLowerCase().includes(q) ||
           r.crewName.toLowerCase().includes(q) ||
           r.type.toLowerCase().includes(q)
         );
       })
       .slice(0, 6);
-  }, [reports, search]);
+  }, [zoneFilteredReports, search]);
 
   let cumulativeOffset = 0;
 
@@ -156,11 +173,26 @@ function AdminDashboardContent() {
         <AdminTopBar showSearch searchValue={search} onSearchChange={setSearch} />
 
         <main className="flex-1 p-2xl flex flex-col gap-xl max-w-7xl w-full mx-auto">
-          <div className="flex items-center justify-between gap-md">
+          <div className="flex flex-wrap items-center justify-between gap-md">
             <h1 className="font-headline text-headline-lg text-on-surface">Resumen operativo</h1>
-            <span className="font-body text-body-md text-on-surface-variant">
-              {loading ? "Sincronizando con Firestore…" : "Conectado en tiempo real"}
-            </span>
+            <div className="flex items-center gap-md">
+              <select
+                aria-label="Filtrar resumen por distrito"
+                value={zoneFilter}
+                onChange={(e) => setZoneFilter(e.target.value)}
+                className="bg-surface border border-border rounded-md px-md py-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                <option>Todas las zonas</option>
+                {zoneOptions.map((district) => (
+                  <option key={district} value={district}>
+                    {district}
+                  </option>
+                ))}
+              </select>
+              <span className="font-body text-body-md text-on-surface-variant">
+                {loading ? "Sincronizando con Firestore…" : "Conectado en tiempo real"}
+              </span>
+            </div>
           </div>
 
           {errorMessage && (
@@ -338,7 +370,12 @@ function AdminDashboardContent() {
                           {row.type}
                         </td>
                         <td className="px-xl py-md font-body text-body-md text-on-surface-variant">
-                          {row.location.address}
+                          <div className="flex flex-col">
+                            <span>{row.location.address}</span>
+                            <span className="font-label text-label-sm text-on-surface-variant">
+                              {row.location.zone}
+                            </span>
+                          </div>
                         </td>
                         <td
                           className={`px-xl py-md font-body text-body-md ${

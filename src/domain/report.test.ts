@@ -4,10 +4,14 @@ import {
   CloseWorkInputSchema,
   computeReportStats,
   CreateReportInputSchema,
+  CUSCO_DISTRICTS,
+  DEFAULT_CUSCO_DISTRICT,
   getCrewIdByName,
   getCrewNameById,
   getHomeRouteForRole,
   getRoleLabel,
+  getZoneFilterOptions,
+  getZoneSelectOptions,
   normalizeUserRole,
 } from "@/domain/report";
 
@@ -23,28 +27,63 @@ describe("domain report rules", () => {
   it("validates report creation payload", () => {
     const valid = CreateReportInputSchema.safeParse({
       type: "Bache",
-      title: "Bache – Av. Arequipa cdra. 12",
+      title: "Bache – Av. El Sol cdra. 4",
       description: "Hueco profundo en el carril derecho",
       location: {
-        lat: -12.0825,
-        lng: -77.0355,
-        address: "Av. Arequipa cdra. 12",
-        zone: "Lince Norte",
+        lat: -13.5192,
+        lng: -71.9765,
+        address: "Av. El Sol cdra. 4",
+        zone: "Wanchaq",
       },
     });
     expect(valid.success).toBe(true);
+
+    const legacy = CreateReportInputSchema.safeParse({
+      type: "Bache",
+      title: "Bache – Registro histórico",
+      description: "Reporte antiguo guardado con zona heredada",
+      location: {
+        lat: -12.0825,
+        lng: -77.0355,
+        address: "Dirección histórica",
+        zone: "Lince Norte",
+      },
+    });
+    expect(legacy.success).toBe(true);
 
     const invalid = CreateReportInputSchema.safeParse({
       type: "Bache",
       title: "Hi",
       description: "Corto",
       location: {
-        lat: -12.0825,
-        lng: -77.0355,
+        lat: -13.5167,
+        lng: -71.9788,
         address: "",
       },
     });
     expect(invalid.success).toBe(false);
+  });
+
+  it("exposes Cusco districts and preserves legacy zones for compatibility", () => {
+    expect(CUSCO_DISTRICTS).toEqual([
+      "Cusco (Centro Histórico)",
+      "Wanchaq",
+      "Santiago",
+      "San Sebastián",
+      "San Jerónimo",
+    ]);
+    expect(DEFAULT_CUSCO_DISTRICT).toBe("Cusco (Centro Histórico)");
+
+    expect(getZoneSelectOptions("Wanchaq")).toEqual([...CUSCO_DISTRICTS]);
+    expect(getZoneSelectOptions("Lince Norte")).toEqual([...CUSCO_DISTRICTS, "Lince Norte"]);
+
+    expect(
+      getZoneFilterOptions([
+        { location: { zone: "Wanchaq" } },
+        { location: { zone: "Lince Norte" } },
+        { location: { zone: "Lince Norte" } },
+      ])
+    ).toEqual([...CUSCO_DISTRICTS, "Lince Norte"]);
   });
 
   it("requires after image and notes when closing work", () => {

@@ -64,7 +64,7 @@ export function AdminSidebar({ active }: { active: AdminSection }) {
       </div>
 
       <div className="pt-lg border-t border-border px-sm flex items-center justify-between">
-        <span className="font-body text-body-md text-on-surface-variant">Distrito Lince</span>
+        <span className="font-body text-body-md text-on-surface-variant">Cusco Metropolitano</span>
         <span className="font-mono text-mono-sm text-on-surface-variant">v1.0</span>
       </div>
     </aside>

@@ -167,7 +167,7 @@ function ReportDetailBody({ id }: { id: string }) {
               {report.location.address}
             </span>
             <span className="font-body text-body-md text-on-surface-variant">
-              {report.location.zone}, Lima
+              Distrito: {report.location.zone}
             </span>
           </div>
         </section>

@@ -7,6 +7,7 @@ import { CivicMap, type CivicMapPin } from "@/components/CivicMap";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
 import {
+  getZoneFilterOptions,
   REPORT_STATUSES,
   REPORT_TYPES,
   type ReportRecord,
@@ -56,6 +57,8 @@ function AdminMapaGeneralContent() {
     setSelectedTypes([...REPORT_TYPES]);
     setZoneFilter("Todas las zonas");
   }
+
+  const zoneOptions = useMemo(() => getZoneFilterOptions(reports), [reports]);
 
   const visiblePins = useMemo(
     () =>
@@ -154,17 +157,18 @@ function AdminMapaGeneralContent() {
           </fieldset>
 
           <label className="flex flex-col gap-xs pt-sm border-t border-border">
-            <span className="font-label text-label-md text-on-surface">Zona</span>
+            <span className="font-label text-label-md text-on-surface">Distrito / Zona</span>
             <select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
               className="w-full bg-surface border border-border rounded-md px-md py-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
             >
               <option>Todas las zonas</option>
-              <option>Lince Norte</option>
-              <option>Lince Sur</option>
-              <option>Cercado</option>
-              <option>Magdalena</option>
+              {zoneOptions.map((district) => (
+                <option key={district} value={district}>
+                  {district}
+                </option>
+              ))}
             </select>
           </label>
         </aside>

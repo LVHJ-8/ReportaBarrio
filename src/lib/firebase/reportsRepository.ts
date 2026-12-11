@@ -20,6 +20,7 @@ import {
   canTransitionStatus,
   CloseWorkInputSchema,
   CreateReportInputSchema,
+  DEFAULT_CUSCO_DISTRICT,
   getCrewNameById,
   type CreateReportInput,
   type ReportPriority,
@@ -28,6 +29,7 @@ import {
   type TimelineEventRecord,
 } from "@/domain/report";
 import { compressImageToDataUrl } from "@/lib/imageCompression";
+import { DEFAULT_MAP_CENTER } from "@/lib/maps/mapConfig";
 import { getFirebaseStorage, getFirestoreDb } from "./config";
 import { createStatusNotification } from "./notificationsRepository";
 
@@ -71,7 +73,12 @@ function mapDocToReport(id: string, data: DocumentData): ReportRecord {
     title: String(data.title ?? ""),
     type: data.type ?? "Otro",
     description: String(data.description ?? ""),
-    location: data.location ?? { lat: -12.0825, lng: -77.0355, address: "", zone: "Lince" },
+    location: data.location ?? {
+      lat: DEFAULT_MAP_CENTER[0],
+      lng: DEFAULT_MAP_CENTER[1],
+      address: "",
+      zone: DEFAULT_CUSCO_DISTRICT,
+    },
     reporterId: String(data.reporterId ?? ""),
     reporterName: String(data.reporterName ?? "Vecino"),
     reporterPhone: typeof data.reporterPhone === "string" ? data.reporterPhone : undefined,
@@ -320,6 +327,7 @@ export async function updateReportByAdmin(params: {
   nextStatus: ReportStatus;
   assignedCrewId: string | null;
   priority: ReportPriority;
+  zone?: string;
   notes: string;
   actorName: string;
   reporterId?: string;
@@ -329,6 +337,7 @@ export async function updateReportByAdmin(params: {
   const db = getFirestoreDb();
   const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
   const crewName = getCrewNameById(params.assignedCrewId);
+  const cleanZone = params.zone?.trim();
 
   await updateDoc(reportRef, {
     status: params.nextStatus,
@@ -336,6 +345,7 @@ export async function updateReportByAdmin(params: {
     assignedCrewId: params.assignedCrewId,
     crewName,
     priority: params.priority,
+    ...(cleanZone ? { "location.zone": cleanZone } : {}),
     notes: params.notes.trim(),
     updatedAt: serverTimestamp(),
   });

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { CivicMap, type CivicMapPin } from "@/components/CivicMap";
 import { MobileBottomNav, type NavTabItem } from "@/components/MobileBottomNav";
 import { StatusChip } from "@/components/StatusChip";
-import type { ReportRecord } from "@/domain/report";
+import { getZoneFilterOptions, type ReportRecord } from "@/domain/report";
 import { DEFAULT_MAP_CENTER, resolveSafeCoordinates } from "@/lib/maps/mapConfig";
 
 const CATEGORIES = [
@@ -31,9 +31,12 @@ export function MobileReportMap({
   emptyMessage?: string;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("Todos");
+  const [selectedZone, setSelectedZone] = useState<string>("todas");
   const [selectedId, setSelectedId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [customCenter, setCustomCenter] = useState<[number, number] | null>(null);
+
+  const zoneOptions = useMemo(() => getZoneFilterOptions(reports), [reports]);
 
   const visibleReports = useMemo(() => {
     const categoryRule = CATEGORIES.find((c) => c.label === selectedCategory);
@@ -42,13 +45,15 @@ export function MobileReportMap({
     return reports.filter((item) => {
       const matchCategory =
         !categoryRule?.types || (categoryRule.types as readonly string[]).includes(item.type);
+      const matchZone = selectedZone === "todas" || item.location.zone === selectedZone;
       const matchSearch =
         !q ||
         item.title.toLowerCase().includes(q) ||
-        item.location.address.toLowerCase().includes(q);
-      return matchCategory && matchSearch;
+        item.location.address.toLowerCase().includes(q) ||
+        item.location.zone.toLowerCase().includes(q);
+      return matchCategory && matchZone && matchSearch;
     });
-  }, [reports, searchQuery, selectedCategory]);
+  }, [reports, searchQuery, selectedCategory, selectedZone]);
 
   const selectedReport =
     visibleReports.find((r) => r.id === selectedId) ??
@@ -149,6 +154,28 @@ export function MobileReportMap({
               );
             })}
           </div>
+
+          <label className="pointer-events-auto flex items-center justify-between gap-sm bg-surface border border-border rounded-md shadow-sm px-md py-xs">
+            <span className="font-label text-label-sm text-on-surface-variant shrink-0">
+              Distrito:
+            </span>
+            <select
+              aria-label="Filtrar mapa por distrito o zona"
+              value={selectedZone}
+              onChange={(e) => {
+                setCustomCenter(null);
+                setSelectedZone(e.target.value);
+              }}
+              className="flex-1 bg-transparent border-0 py-xs font-label text-label-sm text-primary text-right focus:ring-0 focus:outline-none"
+            >
+              <option value="todas">Todas las zonas</option>
+              {zoneOptions.map((z) => (
+                <option key={z} value={z}>
+                  {z}
+                </option>
+              ))}
+            </select>
+          </label>
         </header>
 
         <div className="absolute bottom-lg left-lg right-lg z-20 flex flex-col gap-md pointer-events-none">
@@ -198,6 +225,13 @@ export function MobileReportMap({
                   <h2 className="font-title text-title-md text-on-surface text-pretty">
                     {selectedReport.title}
                   </h2>
+
+                  <p className="font-label text-label-sm text-primary flex items-center gap-xs">
+                    <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                      location_on
+                    </span>
+                    <span className="truncate">{selectedReport.location.zone}</span>
+                  </p>
                 </div>
               </div>
 

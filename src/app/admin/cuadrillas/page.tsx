@@ -6,11 +6,20 @@ import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { PasswordInput } from "@/components/PasswordInput";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusChip } from "@/components/StatusChip";
-import { CREW_OPTIONS, type ReportRecord, type UserProfile } from "@/domain/report";
+import {
+  CREW_OPTIONS,
+  CUSCO_DISTRICTS,
+  DEFAULT_CUSCO_DISTRICT,
+  getZoneFilterOptions,
+  getZoneSelectOptions,
+  type ReportRecord,
+  type UserProfile,
+} from "@/domain/report";
 import {
   createCrewAccountByAdmin,
   getFirebaseAuthErrorMessage,
   subscribeCrewAccounts,
+  updateUserZoneByAdmin,
 } from "@/lib/firebase/auth";
 import { subscribeAllReports } from "@/lib/firebase/reportsRepository";
 import { CREWS_DATA } from "@/lib/mockData";
@@ -26,6 +35,10 @@ function AdminCuadrillasContent() {
   const [newPhone, setNewPhone] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newCrewId, setNewCrewId] = useState<string>(CREW_OPTIONS[0].id);
+  const [newZone, setNewZone] = useState<string>(DEFAULT_CUSCO_DISTRICT);
+  const [zoneFilter, setZoneFilter] = useState<string>("Todas las zonas");
+  const [updatingMemberUid, setUpdatingMemberUid] = useState<string | null>(null);
+  const [memberZoneMessage, setMemberZoneMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createSuccess, setCreateSuccess] = useState<string | null>(null);
@@ -43,11 +56,15 @@ function AdminCuadrillasContent() {
     };
   }, []);
 
+  const zoneOptions = useMemo(() => getZoneFilterOptions(reports), [reports]);
+
   const enrichedCrews = useMemo(() => {
     return CREWS_DATA.map((crew) => {
-      const crewReports = reports.filter(
-        (r) => r.assignedCrewId === crew.key || r.crewName === crew.name
-      );
+      const crewReports = reports.filter((r) => {
+        const matchCrew = r.assignedCrewId === crew.key || r.crewName === crew.name;
+        const matchZone = zoneFilter === "Todas las zonas" || r.location.zone === zoneFilter;
+        return matchCrew && matchZone;
+      });
       const assignedCount = crewReports.filter((r) => r.status !== "Resuelto").length;
       const inProgressCount = crewReports.filter((r) => r.status === "En proceso").length;
       const resolvedCount = crewReports.filter((r) => r.status === "Resuelto").length;
@@ -62,7 +79,7 @@ function AdminCuadrillasContent() {
         firebaseAccounts,
       };
     });
-  }, [crewAccounts, reports]);
+  }, [crewAccounts, reports, zoneFilter]);
 
   const selectedCrew =
     enrichedCrews.find((c) => c.key === selectedCrewKey) ?? enrichedCrews[0];
@@ -92,10 +109,11 @@ function AdminCuadrillasContent() {
         password: newPassword,
         crewId: newCrewId,
         phone: newPhone,
+        zone: newZone,
       });
 
       setCreateSuccess(
-        `Cuenta de cuadrilla creada: ${created.email} (rol: cuadrilla, equipo: ${created.crewId}).`
+        `Cuenta de cuadrilla creada: ${created.email} (rol: cuadrilla, equipo: ${created.crewId}, distrito: ${created.zone}).`
       );
       setNewName("");
       setNewEmail("");
@@ -106,6 +124,21 @@ function AdminCuadrillasContent() {
       setCreateError(getFirebaseAuthErrorMessage(error));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleMemberZoneChange(uid: string, zone: string) {
+    setUpdatingMemberUid(uid);
+    setMemberZoneMessage(null);
+    try {
+      await updateUserZoneByAdmin(uid, zone);
+      setMemberZoneMessage(`Zona actualizada a ${zone}.`);
+    } catch (error) {
+      setMemberZoneMessage(
+        error instanceof Error ? error.message : "No se pudo actualizar la zona del integrante."
+      );
+    } finally {
+      setUpdatingMemberUid(null);
     }
   }
 
@@ -123,7 +156,21 @@ function AdminCuadrillasContent() {
                 {enrichedCrews.length} cuadrillas activas · {totalAssigned} reportes asignados en turno
               </p>
 
-              <div className="flex items-center gap-sm">
+              <div className="flex flex-wrap items-center gap-sm">
+                <select
+                  aria-label="Filtrar asignaciones de cuadrilla por distrito"
+                  value={zoneFilter}
+                  onChange={(e) => setZoneFilter(e.target.value)}
+                  className="bg-surface border border-border rounded-md px-md py-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option>Todas las zonas</option>
+                  {zoneOptions.map((district) => (
+                    <option key={district} value={district}>
+                      {district}
+                    </option>
+                  ))}
+                </select>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -227,6 +274,24 @@ function AdminCuadrillasContent() {
                       {CREW_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
                           {opt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-xs">
+                    <span className="font-label text-label-md text-on-surface">
+                      Distrito / Zona asignada
+                    </span>
+                    <select
+                      aria-label="Distrito de la nueva cuenta de cuadrilla"
+                      value={newZone}
+                      onChange={(e) => setNewZone(e.target.value)}
+                      className="w-full bg-surface text-on-surface border border-border rounded-md px-md py-sm font-body text-body-md focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    >
+                      {CUSCO_DISTRICTS.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
                         </option>
                       ))}
                     </select>
@@ -392,9 +457,16 @@ function AdminCuadrillasContent() {
             </div>
 
             <section className="flex flex-col gap-md">
-              <h3 className="font-title text-title-md text-on-surface">
-                Integrantes ({selectedCrew.firebaseAccounts.length})
-              </h3>
+              <div className="flex items-center justify-between gap-sm">
+                <h3 className="font-title text-title-md text-on-surface">
+                  Integrantes ({selectedCrew.firebaseAccounts.length})
+                </h3>
+                {memberZoneMessage && (
+                  <span className="font-label text-label-sm text-primary">
+                    {memberZoneMessage}
+                  </span>
+                )}
+              </div>
 
               {selectedCrew.firebaseAccounts.length === 0 ? (
                 <p className="font-body text-body-md text-on-surface-variant p-md rounded-sm bg-surface-subtle">
@@ -414,7 +486,7 @@ function AdminCuadrillasContent() {
                     return (
                       <li
                         key={acc.uid}
-                        className="flex items-center justify-between gap-md p-sm rounded-sm bg-surface-subtle"
+                        className="flex flex-col gap-sm p-sm rounded-sm bg-surface-subtle"
                       >
                         <div className="flex items-center gap-md min-w-0">
                           <span className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
@@ -434,6 +506,25 @@ function AdminCuadrillasContent() {
                             )}
                           </div>
                         </div>
+
+                        <label className="flex items-center justify-between gap-sm pt-xs border-t border-border/60">
+                          <span className="font-label text-label-sm text-on-surface-variant shrink-0">
+                            Distrito:
+                          </span>
+                          <select
+                            aria-label={`Distrito asignado a ${acc.name}`}
+                            disabled={updatingMemberUid === acc.uid}
+                            value={acc.zone}
+                            onChange={(e) => void handleMemberZoneChange(acc.uid, e.target.value)}
+                            className="flex-1 bg-surface border border-border rounded-sm px-sm py-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-60"
+                          >
+                            {getZoneSelectOptions(acc.zone).map((district) => (
+                              <option key={district} value={district}>
+                                {district}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </li>
                     );
                   })}
@@ -471,7 +562,7 @@ function AdminCuadrillasContent() {
                       </div>
                       <span className="font-label text-label-md text-on-surface">{item.title}</span>
                       <span className="font-body text-body-md text-on-surface-variant">
-                        {item.location.address}
+                        {item.location.address} · {item.location.zone}
                       </span>
                     </Link>
                   ))}

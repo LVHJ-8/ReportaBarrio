@@ -10,6 +10,8 @@ import { RequireAuth } from "@/components/RequireAuth";
 import {
   CREW_OPTIONS,
   CreateReportInputSchema,
+  CUSCO_DISTRICTS,
+  DEFAULT_CUSCO_DISTRICT,
   REPORT_TYPES,
   type ReportPriority,
   type ReportType,
@@ -32,8 +34,8 @@ function AdminCrearReporteContent() {
   const [registerCitizen, setRegisterCitizen] = useState(true);
   const [citizenName, setCitizenName] = useState("");
   const [citizenPhone, setCitizenPhone] = useState("");
-  const [address, setAddress] = useState("Av. Arequipa 1240, Lince");
-  const [zone, setZone] = useState("Lince Norte");
+  const [address, setAddress] = useState("Av. El Sol 450, Cusco");
+  const [zone, setZone] = useState<string>(DEFAULT_CUSCO_DISTRICT);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -255,16 +257,17 @@ function AdminCrearReporteContent() {
                   </label>
 
                   <label className="flex flex-col gap-xs">
-                    <span className="font-label text-label-md text-on-surface">Zona</span>
+                    <span className="font-label text-label-md text-on-surface">Distrito / Zona</span>
                     <select
                       value={zone}
                       onChange={(e) => setZone(e.target.value)}
                       className="w-full bg-surface border border-border rounded-md px-md py-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
                     >
-                      <option>Lince Norte</option>
-                      <option>Lince Sur</option>
-                      <option>Cercado</option>
-                      <option>Magdalena</option>
+                      {CUSCO_DISTRICTS.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
