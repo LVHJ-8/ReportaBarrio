@@ -6,8 +6,10 @@ import {
   CreateReportInputSchema,
   CUSCO_DISTRICTS,
   DEFAULT_CUSCO_DISTRICT,
+  getAssignableReportsForCrew,
   getCrewIdByName,
   getCrewNameById,
+  getCrewPrimaryDistricts,
   getHomeRouteForRole,
   getRoleLabel,
   getZoneFilterOptions,
@@ -148,5 +150,68 @@ describe("domain report rules", () => {
     expect(getCrewNameById(null)).toBe("Sin asignar");
     expect(getCrewIdByName("Cuadrilla Eléctrica")).toBe("alumbrado");
     expect(getCrewIdByName("Sin asignar")).toBeNull();
+  });
+
+  it("prioritizes unassigned reports from the crew's Cusco districts and filters out resolved/assigned items", () => {
+    expect(getCrewPrimaryDistricts("sur", ["Lince Norte"])).toEqual([
+      "Santiago",
+      "San Jerónimo",
+      "Cusco (Centro Histórico)",
+    ]);
+
+    const sampleReports = [
+      {
+        id: "r1",
+        code: "#RB-1",
+        title: "Bache en Wanchaq",
+        type: "Bache" as const,
+        status: "Recibido" as const,
+        priority: "Urgente" as const,
+        assignedCrewId: null,
+        location: { lat: -13.52, lng: -71.96, address: "Av. de la Cultura 100", zone: "Wanchaq" },
+        createdAt: "2026-12-10T10:00:00.000Z",
+      },
+      {
+        id: "r2",
+        code: "#RB-2",
+        title: "Vereda en Santiago",
+        type: "Vereda" as const,
+        status: "En revisión" as const,
+        priority: "Normal" as const,
+        assignedCrewId: null,
+        location: { lat: -13.52, lng: -71.98, address: "Av. Lorena 200", zone: "Santiago" },
+        createdAt: "2026-12-09T10:00:00.000Z",
+      },
+      {
+        id: "r3",
+        code: "#RB-3",
+        title: "Reporte ya asignado",
+        type: "Luminaria" as const,
+        status: "Asignado" as const,
+        priority: "Urgente" as const,
+        assignedCrewId: "norte",
+        location: { lat: -13.52, lng: -71.98, address: "Av. Manco Cápac", zone: "Santiago" },
+        createdAt: "2026-12-10T11:00:00.000Z",
+      },
+      {
+        id: "r4",
+        code: "#RB-4",
+        title: "Reporte resuelto",
+        type: "Desagüe" as const,
+        status: "Resuelto" as const,
+        priority: "Normal" as const,
+        assignedCrewId: null,
+        location: { lat: -13.54, lng: -71.88, address: "Plaza San Jerónimo", zone: "San Jerónimo" },
+        createdAt: "2026-12-10T12:00:00.000Z",
+      },
+    ];
+
+    const sortedForSur = getAssignableReportsForCrew(sampleReports, "sur");
+    expect(sortedForSur.map((entry) => entry.report.id)).toEqual(["r2", "r1"]);
+    expect(sortedForSur[0].isPriorityDistrict).toBe(true);
+    expect(sortedForSur[1].isPriorityDistrict).toBe(false);
+
+    const searchFiltered = getAssignableReportsForCrew(sampleReports, "sur", [], "wanchaq");
+    expect(searchFiltered.map((entry) => entry.report.id)).toEqual(["r1"]);
   });
 });

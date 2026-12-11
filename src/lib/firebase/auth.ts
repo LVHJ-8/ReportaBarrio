@@ -153,7 +153,7 @@ export async function createCrewAccountByAdmin(params: {
     fotoUrl: "",
     role: "cuadrilla",
     crewId: params.crewId,
-    zone: params.zone?.trim() || DEFAULT_CUSCO_DISTRICT,
+    zone: normalizeCuscoZone(params.zone),
     createdAt: serverTimestamp(),
   });
 
@@ -162,7 +162,7 @@ export async function createCrewAccountByAdmin(params: {
     name: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
-    zone: params.zone?.trim() || DEFAULT_CUSCO_DISTRICT,
+    zone: normalizeCuscoZone(params.zone),
     role: "crew",
     crewId: params.crewId,
   };
@@ -170,14 +170,47 @@ export async function createCrewAccountByAdmin(params: {
 
 /** Updates a user's assigned Cusco district in Firestore `users/{uid}` (admin action). */
 export async function updateUserZoneByAdmin(uid: string, zone: string): Promise<void> {
-  const cleanZone = zone.trim();
-  if (cleanZone.length < 2) {
-    throw new Error("Selecciona una zona válida.");
-  }
+  const normalizedZone = normalizeCuscoZone(zone);
   await updateDoc(doc(getFirestoreDb(), "users", uid), {
-    zone: cleanZone,
+    zone: normalizedZone,
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Promotes an existing citizen (`vecino`) user to `cuadrilla` in Firestore `users/{uid}` (admin action). */
+export async function promoteCitizenToCrewByAdmin(params: {
+  uid: string;
+  crewId: string;
+  zone: string;
+}): Promise<void> {
+  const cleanCrewId = params.crewId.trim();
+  if (!cleanCrewId) {
+    throw new Error("Selecciona una cuadrilla válida.");
+  }
+  const normalizedZone = normalizeCuscoZone(params.zone);
+  await updateDoc(doc(getFirestoreDb(), "users", params.uid), {
+    role: "cuadrilla",
+    crewId: cleanCrewId,
+    zone: normalizedZone,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+function mapUserDocToProfile(id: string, data: Record<string, unknown>, fallbackName: string): UserProfile {
+  return {
+    uid: id,
+    name:
+      typeof data.nombre === "string" && data.nombre.trim()
+        ? data.nombre
+        : typeof data.name === "string" && data.name.trim()
+          ? data.name
+          : fallbackName,
+    email: String(data.email ?? ""),
+    phone: typeof data.phone === "string" ? data.phone : undefined,
+    zone: normalizeCuscoZone(typeof data.zone === "string" ? data.zone : null),
+    role: normalizeUserRole(data.role),
+    crewId: typeof data.crewId === "string" ? data.crewId : undefined,
+  };
 }
 
 export function subscribeCrewAccounts(
@@ -191,23 +224,29 @@ export function subscribeCrewAccounts(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: UserProfile[] = snapshot.docs.map((item) => {
-        const data = item.data();
-        return {
-          uid: item.id,
-          name:
-            typeof data.nombre === "string" && data.nombre.trim()
-              ? data.nombre
-              : typeof data.name === "string"
-                ? data.name
-                : "Operario",
-          email: String(data.email ?? ""),
-          phone: typeof data.phone === "string" ? data.phone : undefined,
-          zone: normalizeCuscoZone(typeof data.zone === "string" ? data.zone : null),
-          role: normalizeUserRole(data.role),
-          crewId: typeof data.crewId === "string" ? data.crewId : undefined,
-        };
-      });
+      const items = snapshot.docs.map((item) =>
+        mapUserDocToProfile(item.id, item.data(), "Operario")
+      );
+      onData(items);
+    },
+    (error) => onError?.(error)
+  );
+}
+
+export function subscribeCitizenAccounts(
+  onData: (accounts: UserProfile[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(getFirestoreDb(), "users"),
+    where("role", "in", ["vecino", "citizen", "ciudadano"])
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((item) => mapUserDocToProfile(item.id, item.data(), "Vecino"))
+        .sort((a, b) => a.name.localeCompare(b.name, "es"));
       onData(items);
     },
     (error) => onError?.(error)

@@ -219,14 +219,106 @@ export type CloseWorkInput = z.infer<typeof CloseWorkInputSchema>;
 export interface CrewOption {
   id: string;
   name: string;
+  primaryDistricts: readonly CuscoDistrict[];
 }
 
 export const CREW_OPTIONS: readonly CrewOption[] = [
-  { id: "norte", name: "Cuadrilla Norte" },
-  { id: "sur", name: "Cuadrilla Sur" },
-  { id: "alumbrado", name: "Cuadrilla Eléctrica" },
-  { id: "saneamiento", name: "Cuadrilla Saneamiento" },
+  {
+    id: "norte",
+    name: "Cuadrilla Norte",
+    primaryDistricts: ["Cusco (Centro Histórico)", "San Sebastián"],
+  },
+  {
+    id: "sur",
+    name: "Cuadrilla Sur",
+    primaryDistricts: ["Santiago", "San Jerónimo"],
+  },
+  {
+    id: "alumbrado",
+    name: "Cuadrilla Eléctrica",
+    primaryDistricts: ["Wanchaq", "Cusco (Centro Histórico)"],
+  },
+  {
+    id: "saneamiento",
+    name: "Cuadrilla Saneamiento",
+    primaryDistricts: ["Wanchaq", "San Sebastián"],
+  },
 ] as const;
+
+export function getCrewPrimaryDistricts(
+  crewId: string,
+  memberZones: readonly (string | null | undefined)[] = []
+): CuscoDistrict[] {
+  const crew = CREW_OPTIONS.find((item) => item.id === crewId);
+  const districtSet = new Set<CuscoDistrict>(crew?.primaryDistricts ?? []);
+  for (const zone of memberZones) {
+    if (zone?.trim()) {
+      districtSet.add(normalizeCuscoZone(zone));
+    }
+  }
+  return Array.from(districtSet);
+}
+
+const PRIORITY_RANK: Record<ReportPriority, number> = {
+  Urgente: 0,
+  Normal: 1,
+  Baja: 2,
+};
+
+export interface PrioritizedAssignableReport<T extends Pick<ReportRecord, "id" | "code" | "title" | "type" | "status" | "priority" | "assignedCrewId" | "location" | "createdAt"> = ReportRecord> {
+  report: T;
+  isPriorityDistrict: boolean;
+}
+
+/**
+ * Filters available/unassigned non-resolved reports matching `searchQuery` and sorts them
+ * with the selected crew's Cusco districts prioritized first, then urgency, then newest date.
+ */
+export function getAssignableReportsForCrew<
+  T extends Pick<
+    ReportRecord,
+    "id" | "code" | "title" | "type" | "status" | "priority" | "assignedCrewId" | "location" | "createdAt"
+  >
+>(
+  reports: readonly T[],
+  crewId: string,
+  memberZones: readonly (string | null | undefined)[] = [],
+  searchQuery = ""
+): PrioritizedAssignableReport<T>[] {
+  const preferredDistricts = new Set<CuscoDistrict>(
+    getCrewPrimaryDistricts(crewId, memberZones)
+  );
+  const q = searchQuery.trim().toLowerCase();
+
+  const matching = reports.filter((report) => {
+    if (report.status === "Resuelto" || report.assignedCrewId) {
+      return false;
+    }
+    if (!q) return true;
+    const normalizedZone = normalizeCuscoZone(report.location.zone).toLowerCase();
+    return (
+      report.code.toLowerCase().includes(q) ||
+      report.title.toLowerCase().includes(q) ||
+      report.type.toLowerCase().includes(q) ||
+      report.location.address.toLowerCase().includes(q) ||
+      normalizedZone.includes(q)
+    );
+  });
+
+  return matching
+    .map((report) => ({
+      report,
+      isPriorityDistrict: preferredDistricts.has(normalizeCuscoZone(report.location.zone)),
+    }))
+    .sort((a, b) => {
+      if (a.isPriorityDistrict !== b.isPriorityDistrict) {
+        return a.isPriorityDistrict ? -1 : 1;
+      }
+      const prioDiff = PRIORITY_RANK[a.report.priority] - PRIORITY_RANK[b.report.priority];
+      if (prioDiff !== 0) return prioDiff;
+      return b.report.createdAt.localeCompare(a.report.createdAt);
+    });
+}
 
 export function getCrewNameById(crewId: string | null | undefined): string {
   if (!crewId) return "Sin asignar";
