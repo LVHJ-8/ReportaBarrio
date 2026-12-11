@@ -333,6 +333,75 @@ export function getCrewIdByName(crewName: string | null | undefined): string | n
   return match?.id ?? null;
 }
 
+export type MemberCandidateProfile = Pick<
+  UserProfile,
+  "uid" | "name" | "email" | "zone" | "role" | "crewId"
+>;
+
+export interface CrewMemberCandidate<T extends MemberCandidateProfile = UserProfile> {
+  user: T;
+  isCurrentCrewMember: boolean;
+  isPriorityDistrict: boolean;
+}
+
+/**
+ * Returns existing crew operators from other crews plus citizen (`vecino`) accounts
+ * that can be moved or promoted into `targetCrewId`, prioritizing Cusco district matches.
+ */
+export function getMemberCandidatesForCrew<
+  TCrew extends MemberCandidateProfile,
+  TCitizen extends MemberCandidateProfile
+>(
+  crewAccounts: readonly TCrew[],
+  citizenAccounts: readonly TCitizen[],
+  targetCrewId: string,
+  memberZones: readonly (string | null | undefined)[] = [],
+  searchQuery = ""
+): CrewMemberCandidate<TCrew | TCitizen>[] {
+  const preferredDistricts = new Set<CuscoDistrict>(
+    getCrewPrimaryDistricts(targetCrewId, memberZones)
+  );
+  const q = searchQuery.trim().toLowerCase();
+
+  const seenUids = new Set<string>();
+  const combined: Array<TCrew | TCitizen> = [];
+
+  for (const account of [...crewAccounts, ...citizenAccounts]) {
+    if (seenUids.has(account.uid)) continue;
+    seenUids.add(account.uid);
+    if (account.role === "crew" && account.crewId === targetCrewId) continue;
+    combined.push(account);
+  }
+
+  return combined
+    .filter((account) => {
+      if (!q) return true;
+      const normalizedZone = normalizeCuscoZone(account.zone).toLowerCase();
+      const sourceLabel =
+        account.role === "crew" ? getCrewNameById(account.crewId).toLowerCase() : "vecino";
+      return (
+        account.name.toLowerCase().includes(q) ||
+        account.email.toLowerCase().includes(q) ||
+        normalizedZone.includes(q) ||
+        sourceLabel.includes(q)
+      );
+    })
+    .map((user) => ({
+      user,
+      isCurrentCrewMember: user.role === "crew",
+      isPriorityDistrict: preferredDistricts.has(normalizeCuscoZone(user.zone)),
+    }))
+    .sort((a, b) => {
+      if (a.isCurrentCrewMember !== b.isCurrentCrewMember) {
+        return a.isCurrentCrewMember ? -1 : 1;
+      }
+      if (a.isPriorityDistrict !== b.isPriorityDistrict) {
+        return a.isPriorityDistrict ? -1 : 1;
+      }
+      return a.user.name.localeCompare(b.user.name, "es");
+    });
+}
+
 export interface TimelineEventRecord {
   id: string;
   fromStatus: ReportStatus;
