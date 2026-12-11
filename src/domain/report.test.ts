@@ -12,6 +12,7 @@ import {
   getRoleLabel,
   getZoneFilterOptions,
   getZoneSelectOptions,
+  normalizeCuscoZone,
   normalizeUserRole,
 } from "@/domain/report";
 
@@ -84,6 +85,12 @@ describe("domain report rules", () => {
         { location: { zone: "Lince Norte" } },
       ])
     ).toEqual([...CUSCO_DISTRICTS, "Lince Norte"]);
+
+    expect(normalizeCuscoZone("Lince")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("lince norte")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("Magdalena")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("Wanchaq")).toBe("Wanchaq");
   });
 
   it("requires after image and notes when closing work", () => {

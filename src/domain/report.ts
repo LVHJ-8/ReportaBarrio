@@ -35,6 +35,29 @@ export type CuscoDistrict = (typeof CUSCO_DISTRICTS)[number];
 
 export const DEFAULT_CUSCO_DISTRICT: CuscoDistrict = CUSCO_DISTRICTS[0];
 
+const LEGACY_LIMA_ZONES = new Set([
+  "lince",
+  "lince norte",
+  "lince sur",
+  "cercado",
+  "cercado de lima",
+  "magdalena",
+  "magdalena del mar",
+  "lima",
+]);
+
+/**
+ * Normalizes legacy Lima zone values (such as "Lince") to an official Cusco
+ * urban district while preserving valid Cusco districts or custom zone labels.
+ */
+export function normalizeCuscoZone(rawZone?: string | null): string {
+  const clean = rawZone?.trim();
+  if (!clean || LEGACY_LIMA_ZONES.has(clean.toLowerCase())) {
+    return DEFAULT_CUSCO_DISTRICT;
+  }
+  return clean;
+}
+
 /**
  * Returns the canonical Cusco district list, preserving any legacy zone value
  * already saved on an older Firestore document so edit selects never lose it.
