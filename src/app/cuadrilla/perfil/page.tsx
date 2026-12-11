@@ -67,7 +67,7 @@ function CuadrillaPerfilContent() {
   // Edit profile form state
   const [nameInput, setNameInput] = useState(operatorName);
   const [phoneInput, setPhoneInput] = useState(operatorPhone);
-  const [zoneInput, setZoneInput] = useState(displayZone);
+  const [zoneInput, setZoneInput] = useState<string>(displayZone);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
