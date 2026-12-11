@@ -83,10 +83,13 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (isOwner(uid)
           && request.resource.data.get('uid', uid) == request.auth.uid
-          && isCitizenRole(request.resource.data.get('role', 'vecino')));
+          && (isCitizenRole(request.resource.data.get('role', 'vecino'))
+            || (isCrew() && request.resource.data.get('role', '') == rawRole())));
       allow update: if isAdmin()
         || (isOwner(uid)
-          && request.resource.data.get('role', resource.data.get('role', 'vecino')) == resource.data.get('role', 'vecino'));
+          && request.resource.data.get('uid', uid) == uid
+          && request.resource.data.get('role', resource.data.get('role', 'vecino')) == resource.data.get('role', 'vecino')
+          && request.resource.data.get('crewId', resource.data.get('crewId', null)) == resource.data.get('crewId', null));
       allow delete: if isAdmin();
     }
 

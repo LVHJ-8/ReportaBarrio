@@ -29,6 +29,7 @@ import {
 import {
   ChangePasswordInputSchema,
   DEFAULT_CUSCO_DISTRICT,
+  normalizeCuscoZone,
   normalizeUserRole,
   UpdateProfileInputSchema,
   type ChangePasswordInput,
@@ -202,7 +203,7 @@ export function subscribeCrewAccounts(
                 : "Operario",
           email: String(data.email ?? ""),
           phone: typeof data.phone === "string" ? data.phone : undefined,
-          zone: typeof data.zone === "string" && data.zone.trim() ? data.zone : DEFAULT_CUSCO_DISTRICT,
+          zone: normalizeCuscoZone(typeof data.zone === "string" ? data.zone : null),
           role: normalizeUserRole(data.role),
           crewId: typeof data.crewId === "string" ? data.crewId : undefined,
         };
@@ -238,10 +239,15 @@ export async function updateUserProfileData(
       nombre: parsed.name,
       name: parsed.name,
       phone: parsed.phone,
-      zone: parsed.zone,
+      zone: normalizeCuscoZone(parsed.zone),
       updatedAt: serverTimestamp(),
     });
   } else {
+    const token = await user.getIdTokenResult();
+    const claimRole = token.claims.role ? normalizeUserRole(token.claims.role) : "citizen";
+    const firestoreRole =
+      claimRole === "admin" ? "admin" : claimRole === "crew" ? "cuadrilla" : "vecino";
+
     await setDoc(userRef, {
       uid: user.uid,
       email: user.email ?? "",
@@ -249,8 +255,8 @@ export async function updateUserProfileData(
       name: parsed.name,
       phone: parsed.phone,
       fotoUrl: user.photoURL ?? "",
-      role: "vecino",
-      zone: parsed.zone,
+      role: firestoreRole,
+      zone: normalizeCuscoZone(parsed.zone),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -294,7 +300,7 @@ export async function resolveUserSessionProfile(user: User): Promise<UserProfile
         name: resolvedName,
         email: typeof data.email === "string" ? data.email : user.email ?? "",
         phone: typeof data.phone === "string" ? data.phone : undefined,
-        zone: typeof data.zone === "string" && data.zone.trim() ? data.zone : DEFAULT_CUSCO_DISTRICT,
+        zone: normalizeCuscoZone(typeof data.zone === "string" ? data.zone : null),
         role: docRole !== "citizen" ? docRole : claimRole ?? docRole,
         crewId: typeof data.crewId === "string" ? data.crewId : undefined,
       };
