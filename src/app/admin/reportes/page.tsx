@@ -5,7 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AdminSidebar, AdminTopBar } from "@/components/AdminShell";
 import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
-import { REPORT_STATUSES, type ReportRecord, type ReportStatus } from "@/domain/report";
+import {
+  getZoneFilterOptions,
+  REPORT_STATUSES,
+  type ReportRecord,
+  type ReportStatus,
+} from "@/domain/report";
 import { subscribeAllReports, subscribeReportsByStatus } from "@/lib/firebase/reportsRepository";
 
 function formatShortDate(iso: string): string {
@@ -47,6 +52,8 @@ function AdminReportesContent() {
 
     return () => unsubscribe();
   }, [statusFilter]);
+
+  const zoneOptions = useMemo(() => getZoneFilterOptions(reports), [reports]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -157,10 +164,11 @@ function AdminReportesContent() {
                 className="bg-surface border border-border rounded-md px-md py-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
                 <option>Zona: Todas</option>
-                <option>Lince Norte</option>
-                <option>Lince Sur</option>
-                <option>Cercado</option>
-                <option>Magdalena</option>
+                {zoneOptions.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -258,7 +266,12 @@ function AdminReportesContent() {
                           {row.type}
                         </td>
                         <td className="px-md py-md font-body text-body-md text-on-surface">
-                          {row.location.address}
+                          <div className="flex flex-col">
+                            <span>{row.location.address}</span>
+                            <span className="font-label text-label-sm text-on-surface-variant">
+                              {row.location.zone}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-md py-md font-body text-body-md text-on-surface-variant whitespace-nowrap">
                           {row.reporterName}

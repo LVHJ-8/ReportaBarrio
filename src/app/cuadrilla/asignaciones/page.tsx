@@ -8,6 +8,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import {
   CREW_OPTIONS,
   getCrewNameById,
+  getZoneFilterOptions,
   type ReportPriority,
   type ReportRecord,
   type ReportStatus,
@@ -54,6 +55,7 @@ function CuadrillaAsignacionesContent() {
   const [selectedCrewId, setSelectedCrewId] = useState<string>(profile?.crewId ?? "norte");
   const activeCrewId = profile?.crewId || selectedCrewId;
   const [activeTab, setActiveTab] = useState<CrewTab>("pendientes");
+  const [zoneFilter, setZoneFilter] = useState<string>("todas");
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -83,10 +85,18 @@ function CuadrillaAsignacionesContent() {
     return () => unsubscribe();
   }, [activeCrewId]);
 
+  const zoneOptions = getZoneFilterOptions(reports);
+  const zoneScopedReports =
+    zoneFilter === "todas"
+      ? reports
+      : reports.filter((r) => r.location.zone === zoneFilter);
+
   const counts = {
-    pendientes: reports.filter((r) => mapStatusToCrewTab(r.status) === "pendientes").length,
-    ejecucion: reports.filter((r) => mapStatusToCrewTab(r.status) === "ejecucion").length,
-    completados: reports.filter((r) => mapStatusToCrewTab(r.status) === "completados").length,
+    pendientes: zoneScopedReports.filter((r) => mapStatusToCrewTab(r.status) === "pendientes")
+      .length,
+    ejecucion: zoneScopedReports.filter((r) => mapStatusToCrewTab(r.status) === "ejecucion").length,
+    completados: zoneScopedReports.filter((r) => mapStatusToCrewTab(r.status) === "completados")
+      .length,
   };
 
   const tabs: Array<{ id: CrewTab; label: string }> = [
@@ -95,7 +105,7 @@ function CuadrillaAsignacionesContent() {
     { id: "completados", label: `Completados (${counts.completados})` },
   ];
 
-  const visibleCards = reports.filter((r) => mapStatusToCrewTab(r.status) === activeTab);
+  const visibleCards = zoneScopedReports.filter((r) => mapStatusToCrewTab(r.status) === activeTab);
   const showCrewSwitcher = role === "admin" || !profile?.crewId;
 
   return (
@@ -107,7 +117,7 @@ function CuadrillaAsignacionesContent() {
               {getCrewNameById(activeCrewId)}
             </h1>
             <span className="font-body text-body-md text-on-surface-variant">
-              {profile?.name ? `Operador: ${profile.name}` : "Turno operativo · Distrito Lince"}
+              {profile?.name ? `Operador: ${profile.name}` : "Turno operativo · Cusco"}
             </span>
           </div>
 
@@ -154,6 +164,25 @@ function CuadrillaAsignacionesContent() {
             </select>
           </label>
         )}
+
+        <label className="flex items-center justify-between gap-sm bg-background border border-border rounded-md px-md py-xs">
+          <span className="font-label text-label-sm text-on-surface-variant shrink-0">
+            Distrito:
+          </span>
+          <select
+            aria-label="Filtrar asignaciones por distrito o zona"
+            value={zoneFilter}
+            onChange={(e) => setZoneFilter(e.target.value)}
+            className="flex-1 bg-transparent border-0 py-xs font-label text-label-sm text-primary text-right focus:ring-0 focus:outline-none"
+          >
+            <option value="todas">Todas las zonas</option>
+            {zoneOptions.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div
           role="tablist"
@@ -294,6 +323,15 @@ function CuadrillaAsignacionesContent() {
                       </span>
                       <span className="truncate">{item.location.address}</span>
                     </p>
+
+                    <div className="flex items-center gap-xs pt-xs">
+                      <span className="inline-flex items-center gap-xs rounded-full bg-surface-subtle border border-border px-sm py-0.5 font-label text-label-sm text-on-surface-variant">
+                        <span className="material-symbols-outlined text-xs text-primary" aria-hidden="true">
+                          location_on
+                        </span>
+                        <span>{item.location.zone}</span>
+                      </span>
+                    </div>
                   </div>
                 </Link>
               );

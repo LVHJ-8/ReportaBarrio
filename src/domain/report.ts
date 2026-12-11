@@ -23,6 +23,47 @@ export const REPORT_TYPES = [
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
+export const CUSCO_DISTRICTS = [
+  "Cusco (Centro Histórico)",
+  "Wanchaq",
+  "Santiago",
+  "San Sebastián",
+  "San Jerónimo",
+] as const;
+
+export type CuscoDistrict = (typeof CUSCO_DISTRICTS)[number];
+
+export const DEFAULT_CUSCO_DISTRICT: CuscoDistrict = CUSCO_DISTRICTS[0];
+
+/**
+ * Returns the canonical Cusco district list, preserving any legacy zone value
+ * already saved on an older Firestore document so edit selects never lose it.
+ */
+export function getZoneSelectOptions(currentZone?: string | null): string[] {
+  const clean = currentZone?.trim();
+  if (!clean || (CUSCO_DISTRICTS as readonly string[]).includes(clean)) {
+    return [...CUSCO_DISTRICTS];
+  }
+  return [...CUSCO_DISTRICTS, clean];
+}
+
+/**
+ * Returns all Cusco districts plus any distinct legacy zone strings present in
+ * loaded reports so users can still filter older records from Firestore.
+ */
+export function getZoneFilterOptions(
+  reports: ReadonlyArray<{ location?: { zone?: string | null } }> = []
+): string[] {
+  const options: string[] = [...CUSCO_DISTRICTS];
+  for (const report of reports) {
+    const zone = report.location?.zone?.trim();
+    if (zone && !options.includes(zone)) {
+      options.push(zone);
+    }
+  }
+  return options;
+}
+
 export const USER_ROLES = ["citizen", "crew", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -122,7 +163,7 @@ export const GeoLocationSchema = z.object({
   lng: z.number().min(-180).max(180),
   geohash: z.string().min(4).max(12).optional(),
   address: z.string().trim().min(3, "La dirección es obligatoria"),
-  zone: z.string().trim().min(2).default("Lince"),
+  zone: z.string().trim().min(2).default(DEFAULT_CUSCO_DISTRICT),
 });
 
 export type GeoLocation = z.infer<typeof GeoLocationSchema>;

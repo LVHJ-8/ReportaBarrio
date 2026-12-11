@@ -28,6 +28,7 @@ import {
 } from "firebase/firestore";
 import {
   ChangePasswordInputSchema,
+  DEFAULT_CUSCO_DISTRICT,
   normalizeUserRole,
   UpdateProfileInputSchema,
   type ChangePasswordInput,
@@ -63,7 +64,7 @@ export async function signInWithGoogle(): Promise<{ user: User; profile: UserPro
       name: displayName,
       fotoUrl: photoUrl,
       role: "vecino",
-      zone: "Lince",
+      zone: DEFAULT_CUSCO_DISTRICT,
       createdAt: serverTimestamp(),
     });
   }
@@ -99,7 +100,7 @@ export async function registerCitizen(params: {
     phone: cleanPhone,
     fotoUrl: credential.user.photoURL ?? "",
     role: "vecino",
-    zone: params.zone ?? "Lince",
+    zone: params.zone?.trim() || DEFAULT_CUSCO_DISTRICT,
     createdAt: serverTimestamp(),
   });
 
@@ -151,7 +152,7 @@ export async function createCrewAccountByAdmin(params: {
     fotoUrl: "",
     role: "cuadrilla",
     crewId: params.crewId,
-    zone: params.zone ?? "Lince",
+    zone: params.zone?.trim() || DEFAULT_CUSCO_DISTRICT,
     createdAt: serverTimestamp(),
   });
 
@@ -160,10 +161,22 @@ export async function createCrewAccountByAdmin(params: {
     name: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
-    zone: params.zone ?? "Lince",
+    zone: params.zone?.trim() || DEFAULT_CUSCO_DISTRICT,
     role: "crew",
     crewId: params.crewId,
   };
+}
+
+/** Updates a user's assigned Cusco district in Firestore `users/{uid}` (admin action). */
+export async function updateUserZoneByAdmin(uid: string, zone: string): Promise<void> {
+  const cleanZone = zone.trim();
+  if (cleanZone.length < 2) {
+    throw new Error("Selecciona una zona válida.");
+  }
+  await updateDoc(doc(getFirestoreDb(), "users", uid), {
+    zone: cleanZone,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export function subscribeCrewAccounts(
@@ -189,7 +202,7 @@ export function subscribeCrewAccounts(
                 : "Operario",
           email: String(data.email ?? ""),
           phone: typeof data.phone === "string" ? data.phone : undefined,
-          zone: typeof data.zone === "string" ? data.zone : "Lince",
+          zone: typeof data.zone === "string" && data.zone.trim() ? data.zone : DEFAULT_CUSCO_DISTRICT,
           role: normalizeUserRole(data.role),
           crewId: typeof data.crewId === "string" ? data.crewId : undefined,
         };
@@ -281,7 +294,7 @@ export async function resolveUserSessionProfile(user: User): Promise<UserProfile
         name: resolvedName,
         email: typeof data.email === "string" ? data.email : user.email ?? "",
         phone: typeof data.phone === "string" ? data.phone : undefined,
-        zone: typeof data.zone === "string" ? data.zone : "Lince",
+        zone: typeof data.zone === "string" && data.zone.trim() ? data.zone : DEFAULT_CUSCO_DISTRICT,
         role: docRole !== "citizen" ? docRole : claimRole ?? docRole,
         crewId: typeof data.crewId === "string" ? data.crewId : undefined,
       };
@@ -294,7 +307,7 @@ export async function resolveUserSessionProfile(user: User): Promise<UserProfile
     uid: user.uid,
     name: user.displayName ?? "Vecino",
     email: user.email ?? "",
-    zone: "Lince",
+    zone: DEFAULT_CUSCO_DISTRICT,
     role: claimRole ?? "citizen",
   };
 }

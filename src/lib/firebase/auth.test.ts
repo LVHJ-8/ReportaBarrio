@@ -41,7 +41,7 @@ describe("Firebase Auth error mapping", () => {
       UpdateProfileInputSchema.safeParse({
         name: "Rosa Quispe",
         phone: "987654321",
-        zone: "Lince Norte",
+        zone: "Wanchaq",
       }).success
     ).toBe(true);
 
@@ -49,7 +49,7 @@ describe("Firebase Auth error mapping", () => {
       UpdateProfileInputSchema.safeParse({
         name: "Ro",
         phone: "",
-        zone: "Lince",
+        zone: "Cusco (Centro Histórico)",
       }).success
     ).toBe(false);
 

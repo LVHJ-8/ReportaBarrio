@@ -95,7 +95,7 @@ function CuadrillaHistorialContent() {
                   {item.title}
                 </h2>
                 <p className="font-body text-body-md text-on-surface-variant">
-                  {item.location.address}
+                  {item.location.address} · {item.location.zone}
                 </p>
               </div>
             </Link>

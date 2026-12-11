@@ -1,6 +1,6 @@
 import type { ReportStatus, ReportType } from "@/domain/report";
 
-export const DEFAULT_MAP_CENTER: [number, number] = [-12.0835, -77.0355];
+export const DEFAULT_MAP_CENTER: [number, number] = [-13.5167, -71.9788];
 export const DEFAULT_MAP_ZOOM = 15;
 
 export const STATUS_HEX_COLOR: Record<ReportStatus, string> = {

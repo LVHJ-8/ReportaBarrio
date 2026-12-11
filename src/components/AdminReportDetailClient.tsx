@@ -10,6 +10,8 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { PriorityChip, StatusChip } from "@/components/StatusChip";
 import {
   CREW_OPTIONS,
+  DEFAULT_CUSCO_DISTRICT,
+  getZoneSelectOptions,
   REPORT_STATUSES,
   type ReportPriority,
   type ReportRecord,
@@ -39,6 +41,7 @@ function AdminReportDetailBody({ id }: { id: string }) {
     staticFallback ? mapMockItemToReportRecord(staticFallback).assignedCrewId ?? "" : ""
   );
   const [priority, setPriority] = useState<ReportPriority>(staticFallback?.priority ?? "Normal");
+  const [zone, setZone] = useState<string>(staticFallback?.zone ?? DEFAULT_CUSCO_DISTRICT);
   const [notes, setNotes] = useState<string>(staticFallback?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -57,6 +60,7 @@ function AdminReportDetailBody({ id }: { id: string }) {
           setStatus(record.status);
           setAssignedCrewId(record.assignedCrewId ?? "");
           setPriority(record.priority);
+          setZone(record.location.zone || DEFAULT_CUSCO_DISTRICT);
           setNotes(record.notes ?? "");
           setMainImage((prev) => prev || record.beforeImageUrl || record.afterImageUrl || "");
         }
@@ -96,6 +100,7 @@ function AdminReportDetailBody({ id }: { id: string }) {
         nextStatus: status,
         assignedCrewId: assignedCrewId || null,
         priority,
+        zone,
         notes,
         actorName: profile?.name ?? user?.displayName ?? "Administrador",
         reporterId: report.reporterId,
@@ -347,6 +352,24 @@ function AdminReportDetailBody({ id }: { id: string }) {
                     {CREW_OPTIONS.map((option) => (
                       <option key={option.id} value={option.id}>
                         {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-xs">
+                  <span className="font-label text-label-md text-on-surface">
+                    Distrito / Zona asignada
+                  </span>
+                  <select
+                    aria-label="Distrito o zona asignada"
+                    value={zone}
+                    onChange={(e) => setZone(e.target.value)}
+                    className="w-full bg-surface border border-border rounded-md px-md py-md font-body text-body-lg text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    {getZoneSelectOptions(zone).map((district) => (
+                      <option key={district} value={district}>
+                        {district}
                       </option>
                     ))}
                   </select>
