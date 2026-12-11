@@ -89,6 +89,9 @@ describe("domain report rules", () => {
     expect(normalizeCuscoZone("Lince")).toBe("Cusco (Centro Histórico)");
     expect(normalizeCuscoZone("lince norte")).toBe("Cusco (Centro Histórico)");
     expect(normalizeCuscoZone("Magdalena")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("Santiago de Surco")).toBe("Cusco (Centro Histórico)");
+    expect(normalizeCuscoZone("san sebastian")).toBe("San Sebastián");
+    expect(normalizeCuscoZone("cusco")).toBe("Cusco (Centro Histórico)");
     expect(normalizeCuscoZone("")).toBe("Cusco (Centro Histórico)");
     expect(normalizeCuscoZone("Wanchaq")).toBe("Wanchaq");
   });

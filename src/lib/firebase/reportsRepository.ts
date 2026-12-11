@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -11,6 +12,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type QueryConstraint,
   type Unsubscribe,
@@ -22,6 +24,7 @@ import {
   CreateReportInputSchema,
   DEFAULT_CUSCO_DISTRICT,
   getCrewNameById,
+  normalizeCuscoZone,
   type CreateReportInput,
   type ReportPriority,
   type ReportRecord,
@@ -45,7 +48,12 @@ function formatTimestamp(value: unknown): string {
   return new Date().toISOString();
 }
 
-function mapDocToReport(id: string, data: DocumentData): ReportRecord {
+export function mapDocToReport(id: string, data: DocumentData): ReportRecord {
+  const rawLocation =
+    typeof data.location === "object" && data.location !== null
+      ? (data.location as Record<string, unknown>)
+      : {};
+
   const assignedCrewId =
     typeof data.assignedCrewId === "string"
       ? data.assignedCrewId
@@ -73,11 +81,14 @@ function mapDocToReport(id: string, data: DocumentData): ReportRecord {
     title: String(data.title ?? ""),
     type: data.type ?? "Otro",
     description: String(data.description ?? ""),
-    location: data.location ?? {
-      lat: DEFAULT_MAP_CENTER[0],
-      lng: DEFAULT_MAP_CENTER[1],
-      address: "",
-      zone: DEFAULT_CUSCO_DISTRICT,
+    location: {
+      lat: typeof rawLocation.lat === "number" ? rawLocation.lat : DEFAULT_MAP_CENTER[0],
+      lng: typeof rawLocation.lng === "number" ? rawLocation.lng : DEFAULT_MAP_CENTER[1],
+      ...(typeof rawLocation.geohash === "string" ? { geohash: rawLocation.geohash } : {}),
+      address: typeof rawLocation.address === "string" ? rawLocation.address : "",
+      zone: normalizeCuscoZone(
+        typeof rawLocation.zone === "string" ? rawLocation.zone : DEFAULT_CUSCO_DISTRICT
+      ),
     },
     reporterId: String(data.reporterId ?? ""),
     reporterName: String(data.reporterName ?? "Vecino"),
@@ -279,6 +290,10 @@ export async function createReport(
 
   await setDoc(reportRef, {
     ...parsed,
+    location: {
+      ...parsed.location,
+      zone: normalizeCuscoZone(parsed.location.zone),
+    },
     code: `#RB-${reportRef.id.slice(0, 6).toUpperCase()}`,
     reporterId: reporter.uid,
     reporterName: reporter.name,
@@ -325,10 +340,12 @@ export async function updateReportByAdmin(params: {
   reportId: string;
   currentStatus: ReportStatus;
   nextStatus: ReportStatus;
+  currentPriority?: ReportPriority;
   assignedCrewId: string | null;
   priority: ReportPriority;
   zone?: string;
   notes: string;
+  previousNotes?: string;
   actorName: string;
   reporterId?: string;
   reportCode?: string;
@@ -337,7 +354,8 @@ export async function updateReportByAdmin(params: {
   const db = getFirestoreDb();
   const reportRef = doc(db, REPORTS_COLLECTION, params.reportId);
   const crewName = getCrewNameById(params.assignedCrewId);
-  const cleanZone = params.zone?.trim();
+  const normalizedZone = params.zone !== undefined ? normalizeCuscoZone(params.zone) : undefined;
+  const trimmedNotes = params.notes.trim();
 
   await updateDoc(reportRef, {
     status: params.nextStatus,
@@ -345,22 +363,36 @@ export async function updateReportByAdmin(params: {
     assignedCrewId: params.assignedCrewId,
     crewName,
     priority: params.priority,
-    ...(cleanZone ? { "location.zone": cleanZone } : {}),
-    notes: params.notes.trim(),
+    ...(normalizedZone ? { "location.zone": normalizedZone } : {}),
+    notes: trimmedNotes,
     updatedAt: serverTimestamp(),
   });
 
-  if (params.currentStatus !== params.nextStatus || params.notes.trim()) {
+  const statusChanged = params.currentStatus !== params.nextStatus;
+  const priorityChanged =
+    params.currentPriority !== undefined && params.currentPriority !== params.priority;
+  const notesChanged =
+    params.previousNotes !== undefined
+      ? trimmedNotes !== params.previousNotes.trim()
+      : Boolean(trimmedNotes);
+
+  if (statusChanged || priorityChanged || notesChanged) {
+    const fallbackNote = statusChanged
+      ? `Asignado a ${crewName}`
+      : priorityChanged
+        ? `Prioridad actualizada a ${params.priority}`
+        : trimmedNotes;
+
     await addDoc(collection(reportRef, "timeline"), {
       fromStatus: params.currentStatus,
       toStatus: params.nextStatus,
       actorName: params.actorName,
-      note: params.notes.trim() || `Asignado a ${crewName}`,
+      note: trimmedNotes || fallbackNote,
       createdAt: serverTimestamp(),
     });
   }
 
-  if (params.currentStatus !== params.nextStatus) {
+  if (statusChanged) {
     await notifyReporterSafely({
       reporterId: params.reporterId,
       reportId: params.reportId,
@@ -370,6 +402,20 @@ export async function updateReportByAdmin(params: {
       crewName,
     });
   }
+}
+
+/** Deletes a report and its timeline subcollection in a Firestore batch (admin only). */
+export async function deleteReportByAdmin(reportId: string): Promise<void> {
+  const db = getFirestoreDb();
+  const reportRef = doc(db, REPORTS_COLLECTION, reportId);
+  const timelineSnap = await getDocs(collection(reportRef, "timeline"));
+
+  const batch = writeBatch(db);
+  for (const timelineDoc of timelineSnap.docs) {
+    batch.delete(timelineDoc.ref);
+  }
+  batch.delete(reportRef);
+  await batch.commit();
 }
 
 export async function startCrewWork(params: {

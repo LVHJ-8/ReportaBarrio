@@ -35,27 +35,32 @@ export type CuscoDistrict = (typeof CUSCO_DISTRICTS)[number];
 
 export const DEFAULT_CUSCO_DISTRICT: CuscoDistrict = CUSCO_DISTRICTS[0];
 
-const LEGACY_LIMA_ZONES = new Set([
-  "lince",
-  "lince norte",
-  "lince sur",
-  "cercado",
-  "cercado de lima",
-  "magdalena",
-  "magdalena del mar",
-  "lima",
-]);
+const CUSCO_DISTRICT_LOOKUP: Record<string, CuscoDistrict> = {
+  "cusco (centro histórico)": "Cusco (Centro Histórico)",
+  "cusco (centro historico)": "Cusco (Centro Histórico)",
+  "cusco centro histórico": "Cusco (Centro Histórico)",
+  "cusco centro historico": "Cusco (Centro Histórico)",
+  "centro histórico": "Cusco (Centro Histórico)",
+  "centro historico": "Cusco (Centro Histórico)",
+  cusco: "Cusco (Centro Histórico)",
+  wanchaq: "Wanchaq",
+  santiago: "Santiago",
+  "san sebastián": "San Sebastián",
+  "san sebastian": "San Sebastián",
+  "san jerónimo": "San Jerónimo",
+  "san jeronimo": "San Jerónimo",
+};
 
 /**
- * Normalizes legacy Lima zone values (such as "Lince") to an official Cusco
- * urban district while preserving valid Cusco districts or custom zone labels.
+ * Normalizes any raw or legacy zone value (such as old Lima districts like
+ * "Lince" or "Magdalena") to an official urban district of Cusco.
  */
-export function normalizeCuscoZone(rawZone?: string | null): string {
-  const clean = rawZone?.trim();
-  if (!clean || LEGACY_LIMA_ZONES.has(clean.toLowerCase())) {
+export function normalizeCuscoZone(rawZone?: string | null): CuscoDistrict {
+  const clean = rawZone?.trim().toLowerCase();
+  if (!clean) {
     return DEFAULT_CUSCO_DISTRICT;
   }
-  return clean;
+  return CUSCO_DISTRICT_LOOKUP[clean] ?? DEFAULT_CUSCO_DISTRICT;
 }
 
 /**
